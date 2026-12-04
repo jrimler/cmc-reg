@@ -322,6 +322,17 @@ body {
 .rp-block-name { font-family: 'DM Serif Display', serif; font-size: 10.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; position: relative; z-index: 1; }
 .rp-block-span { font-family: 'DM Mono', monospace; font-size: 9px; color: rgba(0,0,0,0.52); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; position: relative; z-index: 1; }
 .rp-segment { position: absolute; left: 0; right: 0; }
+/* Room plan flags (screen only): solid red where two teachers' blocks
+   overlap, dashed where ASAP has a booking the plan doesn't account for. */
+.rp-block.rp-flag-clash { outline: 2px solid var(--red); outline-offset: -2px; }
+.rp-block.rp-flag-unplanned { outline: 2px dashed var(--red); outline-offset: -2px; }
+#rp-plan-bar { flex-shrink: 0; max-height: 132px; overflow: auto; padding: 6px 16px; border-bottom: 1px solid var(--rule); background: var(--paper); font-size: 12px; color: var(--muted); }
+#rp-plan-bar:empty { display: none; }
+#rp-plan-bar code { font-family: 'DM Mono', monospace; font-size: 11px; }
+#rp-plan-bar b { color: var(--red); font-weight: 500; }
+.rp-plan-issues { margin: 3px 0 2px 18px; padding: 0; color: var(--ink); line-height: 1.55; }
+.rs-tab-count.rp-issue-count { background: var(--red); color: #fff; }
+.rs-day-tab.active .rs-tab-count.rp-issue-count { background: var(--red); color: #fff; }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
    DAILY DIGEST STYLES
@@ -717,9 +728,10 @@ body {
       </div>
       <div class="rs-print-group">
         <select class="rs-day-select" id="rp-print-letter-day"></select>
-        <button class="rs-btn" id="rp-print-letter-btn">Print 11×8.5 (Booked Only)</button>
+        <button class="rs-btn" id="rp-print-letter-btn">Print 11×8.5 (Rooms in Use)</button>
       </div>
     </div>
+    <div id="rp-plan-bar"></div>
     <div id="rp-grid-wrap">
       <div id="rp-grid"></div>
       <div id="rp-empty">No events for Richmond this day.</div>
@@ -907,6 +919,9 @@ const state = {
     uploads: [],                // report_uploads (most recent per type)
     signPrints: [],             // room_sign_prints: last-printed snapshot per room
     signPrintsAvailable: false, // false until migration 0008 has been run
+    // data/room-assignments.csv: which Richmond room each teacher holds and
+    // when, booked or not (see "ROOM PLAN ASSIGNMENTS"). Every quarter's rows.
+    assignments: { rows: [], problems: [], error: null },
   },
 
   lf: {
@@ -1288,7 +1303,7 @@ async function fetchAllRows(table) {
 }
 
 async function fetchAllData() {
-  const [openSlotsRes, eventsRes, roomsRes, uploadsRes, signPrintsRes, scopeProbe] = await Promise.all([
+  const [openSlotsRes, eventsRes, roomsRes, uploadsRes, signPrintsRes, scopeProbe, assignments] = await Promise.all([
     fetchAllRows('open_slots'),
     fetchAllRows('master_schedule_events'),
     fetchAllRows('rooms'),
@@ -1297,7 +1312,9 @@ async function fetchAllData() {
     // Errors until migration 0011 adds the column — that just leaves the app
     // in its single-dataset mode rather than blocking the load.
     state.sb.from('report_uploads').select('scope').limit(1),
+    fetchRoomAssignments(),
   ]);
+  state.data.assignments = assignments;
   state.scopesAvailable = !scopeProbe.error;
   if (!state.scopesAvailable) state.scope = 'current';
   state.data.byScope = { current: { openSlots: [], events: [] }, next: { openSlots: [], events: [] } };
@@ -1830,12 +1847,179 @@ function rsBuildGrid(evts, rooms) {
   return html;
 }
 
+// ── ROOM PLAN ASSIGNMENTS ────────────────────────────────────────────────────────
+// ASAP can say when a teacher is booked (Master Scheduler) and when they're
+// open (Open Slots), but not which room the open time is in, so a teacher who
+// holds Room C Mondays 4–8 with no students yet was invisible here. That
+// comes from data/room-assignments.csv instead, kept by hand (columns: Term,
+// Teacher, Day, Branch, Room, From, To; anything else is ignored). Room Plan
+// draws a quarter's rows as each teacher's block and layers ASAP's bookings
+// inside, flagging wherever the two disagree.
+const RP_ASSIGNMENTS_URL = 'data/room-assignments.csv';
+
+// Quoted fields, doubled quotes, CRLF: what Sheets/Excel/Numbers write.
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+// "4:00 PM" / "4pm" / "4:30 p.m." / "16:00" → minutes. A bare "4:00" is
+// refused rather than guessed: an afternoon teacher's 4:00 read as 4 AM
+// would quietly stretch their block across the whole day.
+function rpParseClock(s) {
+  const m = String(s || '').trim().toLowerCase().replace(/\./g, '')
+    .match(/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(am|pm|a|p)?$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] || 0);
+  if (min > 59) return null;
+  if (m[3]) {
+    if (h < 1 || h > 12) return null;
+    if (m[3][0] === 'p' && h !== 12) h += 12;
+    if (m[3][0] === 'a' && h === 12) h = 0;
+  } else if (h < 13 || h > 23) return null;
+  return h * 60 + min;
+}
+
+// "Monday" / "Mon" / "Tu" → "Mo"; two letters are enough to tell Tu from Th.
+function rpParseDay(s) {
+  const v = String(s || '').trim().toLowerCase().slice(0, 3);
+  if (v.length < 2) return null;
+  return Object.keys(RS_DAYS_FULL).find(k => RS_DAYS_FULL[k].toLowerCase().startsWith(v)) || null;
+}
+
+function mapRoomAssignmentRows(rows) {
+  const header = (rows[0] || []).map(h => String(h || '').trim());
+  const col = {
+    term:    headerIndex(header, /^term$/i),
+    teacher: headerIndex(header, /^(teacher|instructor)$/i),
+    day:     headerIndex(header, /^day$/i),
+    branch:  headerIndex(header, /^branch$/i),
+    room:    headerIndex(header, /^room$/i),
+    from:    headerIndex(header, /^from$/i),
+    to:      headerIndex(header, /^to$/i),
+  };
+  // Netlify answers a missing file with index.html and a 200 (the SPA
+  // rewrite in netlify.toml), so "fetched OK" doesn't mean "got the CSV".
+  const missing = ['term', 'teacher', 'day', 'room', 'from', 'to'].filter(k => col[k] < 0);
+  if (missing.length) return { rows: [], problems: [], error: `${RP_ASSIGNMENTS_URL} has no ${missing.join(', ')} column` };
+
+  const out = [], problems = [];
+  const get = (row, k) => col[k] >= 0 ? String(row[col[k]] || '').trim() : '';
+  rows.slice(1).forEach((row, i) => {
+    const line = i + 2; // spreadsheet row number, header being row 1
+    if (row.every(c => !String(c || '').trim())) return;
+    const teacher = get(row, 'teacher'), dayRaw = get(row, 'day');
+    const day = rpParseDay(dayRaw), start = rpParseClock(get(row, 'from')), end = rpParseClock(get(row, 'to'));
+    const problem =
+      !teacher ? 'no teacher'
+      : !day ? `day "${dayRaw}" isn't a weekday`
+      : start == null ? `From "${get(row, 'from')}" isn't a time (e.g. 4:00 PM)`
+      : end == null ? `To "${get(row, 'to')}" isn't a time (e.g. 8:00 PM)`
+      : end <= start ? 'To is not after From'
+      : null;
+    if (problem) { problems.push({ line, text: `${teacher || 'Row ' + line}: ${problem}` }); return; }
+    out.push({ line, term: get(row, 'term'), teacher, day, branch: get(row, 'branch'), room: get(row, 'room'), start, end });
+  });
+  return { rows: out, problems, error: null };
+}
+
+async function fetchRoomAssignments() {
+  try {
+    const res = await fetch(RP_ASSIGNMENTS_URL, { cache: 'no-cache' });
+    if (!res.ok) return { rows: [], problems: [], error: `${RP_ASSIGNMENTS_URL} couldn't be loaded (${res.status})` };
+    return mapRoomAssignmentRows(parseCsv(await res.text()));
+  } catch (err) {
+    return { rows: [], problems: [], error: `${RP_ASSIGNMENTS_URL} couldn't be loaded (${err.message})` };
+  }
+}
+
+// "Winter Quarter 2027" (ASAP's wording) and "winter 2027" both match the
+// switcher's "Winter 2027".
+function rpTermKey(s) {
+  return String(s || '').toLowerCase().replace(/\bquarter\b/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function rpNameKey(s) {
+  return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+// Room names are typed by hand, so "Room C", "C", "(C) Room C -- RDB",
+// "Recital Hall", "Recital" and "Multi-Purpose" all have to land on the
+// registry's row: compared without the "(X)" door prefix, the "-- RDB"
+// suffix, case or punctuation, against both the ASAP label and any
+// canonical name, or as the bare door letter.
+function rpRoomKey(s) {
+  return String(s || '').toLowerCase().replace(/\s*--\s*rdb\s*$/, '').replace(/^\([^)]*\)\s*/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function rpRoomForName(name) {
+  const want = rpRoomKey(name);
+  if (!want) return null;
+  return rsRoomsForSite('Richmond', true).find(room => {
+    const letter = ((room.raw_facility_label.match(/^\(([^)]+)\)/) || [])[1] || '').toLowerCase();
+    return [room.raw_facility_label, room.canonical_name].some(l => l && rpRoomKey(l) === want)
+      || (letter && (want === letter || want === 'room ' + letter));
+  }) || null;
+}
+
+// The quarter on screen's Richmond rows, each with its registry room (null
+// for a home/virtual studio or a typo), or null when the file has no rows
+// for this quarter. null, not [], so Room Plan can tell "no plan for this
+// quarter" (draw bookings exactly as before) from "planned, nothing today".
+function rpPlanForScope() {
+  const term = rpTermKey(scopeLabel(state.scope));
+  const rows = state.data.assignments.rows.filter(r =>
+    rpTermKey(r.term) === term && (!r.branch || siteToBranch(r.branch) === 'Richmond'));
+  return rows.length ? rows.map(r => ({ ...r, roomObj: rpRoomForName(r.room) })) : null;
+}
+
+function rpPlanForDay(day) {
+  const plan = rpPlanForScope();
+  return plan ? plan.filter(r => r.day === day) : null;
+}
+
+// Days with anything to draw: a booking, or a planned room with none yet.
+function rpDaysWithData() {
+  const plan = rpPlanForScope() || [];
+  return RS_DAYS_ORDER.filter(d =>
+    state.data.events.some(e => siteToBranch(e.site) === 'Richmond' && e.day === d)
+    || plan.some(r => r.day === d && r.roomObj));
+}
+
 // Groups a room's events by teacher into one span each — earliest start to
 // latest end that day, in that room — the same "who's using this room and
 // when" shape as ddRoomsForDay, plus the individual bookings so rpBuildGrid
 // can render each as a darker segment inside the teacher's overall span.
-function rpTeacherBlocksForRoom(evts, room) {
+//
+// With a room plan for the day (dayPlan, see rpPlanForDay), the blocks come
+// from the plan instead: each planned row is a block, and each booking sits
+// in its teacher's overlapping block in this room, widening it if the booking
+// runs past the planned time (overrun). A booking with no planned block to
+// sit in is still drawn, as its own block flagged unplanned: a real lesson is
+// never hidden because the plan missed it. Two teachers' planned blocks
+// overlapping are both flagged clash; an unplanned block overlapping a
+// planned one is already flagged for not being in the plan, and reporting it
+// twice just doubles the list. Blocks get a lane/lanes pair so overlapping
+// ones are drawn side by side instead of on top of each other.
+function rpTeacherBlocksForRoom(evts, room, dayPlan) {
   const roomEvts = evts.filter(e => e.facility_raw === room.raw_facility_label);
+  if (dayPlan) return rpPlannedBlocksForRoom(roomEvts, room, dayPlan);
   const byName = new Map();
   roomEvts.forEach(e => {
     if (!byName.has(e.instructor_name)) byName.set(e.instructor_name, []);
@@ -1853,6 +2037,122 @@ function rpTeacherBlocksForRoom(evts, room) {
   }).sort((a, b) => a.start - b.start);
 }
 
+function rpPlannedBlocksForRoom(roomEvts, room, dayPlan) {
+  const blocks = dayPlan
+    .filter(p => p.roomObj && p.roomObj.raw_facility_label === room.raw_facility_label)
+    .map(p => ({ name: p.teacher, start: p.start, end: p.end, plannedStart: p.start, plannedEnd: p.end, bookings: [], planned: true }));
+  const unplanned = new Map();
+  roomEvts.slice().sort((a, b) => timeToMins(a.from_time) - timeToMins(b.from_time)).forEach(e => {
+    const s = timeToMins(e.from_time), n = timeToMins(e.to_time);
+    const home = blocks.find(b => rpNameKey(b.name) === rpNameKey(e.instructor_name) && s < b.end && n > b.start);
+    if (home) {
+      home.bookings.push(e);
+      home.start = Math.min(home.start, s);
+      home.end = Math.max(home.end, n);
+      return;
+    }
+    if (!unplanned.has(e.instructor_name)) unplanned.set(e.instructor_name, { name: e.instructor_name, start: s, end: n, bookings: [], unplanned: true });
+    const u = unplanned.get(e.instructor_name);
+    u.bookings.push(e);
+    u.start = Math.min(u.start, s);
+    u.end = Math.max(u.end, n);
+  });
+  const all = [...blocks, ...unplanned.values()].sort((a, b) => a.start - b.start || a.name.localeCompare(b.name));
+  all.forEach(b => {
+    b.isClass = !!b.bookings.length && b.bookings[0].type === 'CLASS';
+    b.overrun = !!b.planned && (b.start < b.plannedStart || b.end > b.plannedEnd);
+    b.clashWith = !b.planned ? [] : all.filter(o => o.planned && rpNameKey(o.name) !== rpNameKey(b.name) && o.start < b.end && o.end > b.start);
+  });
+  // Greedy lanes: each block takes the first lane free at its start, and
+  // every block in the room is drawn at the room's widest overlap.
+  const laneEnds = [];
+  all.forEach(b => {
+    let lane = laneEnds.findIndex(end => end <= b.start);
+    if (lane < 0) { lane = laneEnds.length; laneEnds.push(0); }
+    laneEnds[lane] = b.end;
+    b.lane = lane;
+  });
+  all.forEach(b => { b.lanes = laneEnds.length; });
+  return all;
+}
+
+// What a reader should check about the plan on this day, as plain sentences:
+// clashes, bookings the plan doesn't account for, bookings running past
+// their planned time, planned rows that can't go on the grid, and names that
+// match nobody in this quarter's ASAP data (a typo, or a teacher not in ASAP
+// yet). Same blocks as the grid draws, so the list and the picture agree.
+function rpPlanIssues(day, dayPlan) {
+  const issues = [];
+  const evts = rsForSiteDay('Richmond', day);
+  const span = (s, e) => `${fmtTime(minsToTime24(s))}–${fmtTime(minsToTime24(e))}`;
+  rsRoomsForSite('Richmond', true).forEach(room => {
+    const roomName = roomDisplayNameShort(room);
+    const blocks = rpTeacherBlocksForRoom(evts, room, dayPlan);
+    blocks.forEach((b, i) => {
+      b.clashWith.filter(o => blocks.indexOf(o) > i).forEach(o => {
+        issues.push(`${roomName} ${span(Math.max(b.start, o.start), Math.min(b.end, o.end))}: ${b.name} and ${o.name} overlap`);
+      });
+      if (b.unplanned) {
+        const elsewhere = dayPlan.find(p => rpNameKey(p.teacher) === rpNameKey(b.name) && p.start < b.end && p.end > b.start);
+        const holders = blocks.filter(o => o.planned && o.start < b.end && o.end > b.start).map(o => o.name);
+        issues.push(`${b.name} is booked in ${roomName} ${span(b.start, b.end)} in ASAP, ` +
+          (elsewhere ? `but the plan has them in ${elsewhere.room || 'no room'} then` : 'which the plan doesn\'t include') +
+          (holders.length ? `; ${roomName} is planned for ${holders.join(' and ')}` : ''));
+      }
+      if (b.overrun) {
+        issues.push(`${b.name}'s bookings in ${roomName} run ${span(b.start, b.end)}, past the planned ${span(b.plannedStart, b.plannedEnd)}`);
+      }
+    });
+  });
+  dayPlan.filter(p => !p.roomObj && !rpIsOffSiteRoom(p.room)).forEach(p => {
+    issues.push(`${p.teacher}: "${p.room || 'no room'}" ${span(p.start, p.end)} doesn't match a Richmond room, so it's not on the grid`);
+  });
+  const known = new Set([...state.data.events, ...state.data.openSlots].map(r => rpNameKey(r.instructor_name)));
+  [...new Set(dayPlan.map(p => p.teacher))].filter(t => !known.has(rpNameKey(t))).forEach(t => {
+    issues.push(`${t} doesn't match any teacher in ASAP for this quarter`);
+  });
+  return issues;
+}
+
+// A virtual or home studio is a deliberate answer, not a mistake, so it's
+// listed under the grid's notes rather than counted as something to check;
+// any other room name that matches nothing is probably a typo.
+function rpIsOffSiteRoom(name) {
+  return /virtual|home|online|zoom|studio/i.test(name || '');
+}
+
+// The strip above Room Plan's grid: which file and quarter the plan came
+// from, then this day's issues. Screen-only; prints never show it.
+function renderRPPlanBar() {
+  const bar = document.getElementById('rp-plan-bar');
+  const a = state.data.assignments;
+  const plan = rpPlanForScope();
+  const fileLine = `<code>${escHtml(RP_ASSIGNMENTS_URL)}</code>`;
+  let html;
+  if (a.error) {
+    html = `<div class="rp-plan-head">Room plan not loaded: ${escHtml(a.error)}. Showing ASAP bookings only.</div>`;
+  } else if (!plan) {
+    html = `<div class="rp-plan-head">No room plan rows for ${escHtml(scopeLabel(state.scope))} in ${fileLine}. Showing ASAP bookings only.</div>`;
+  } else {
+    const dayPlan = plan.filter(p => p.day === state.rp.activeDay);
+    const issues = rpPlanIssues(state.rp.activeDay, dayPlan);
+    html = `<div class="rp-plan-head">Room plan for ${escHtml(scopeLabel(state.scope))} from ${fileLine}: pale is planned time, dark is booked in ASAP. `
+      + (issues.length ? `<b>${issues.length} to check on ${RS_DAYS_FULL[state.rp.activeDay]}:</b>` : `Matches ASAP on ${RS_DAYS_FULL[state.rp.activeDay]}.`)
+      + '</div>'
+      + (issues.length ? `<ul class="rp-plan-issues">${issues.map(t => `<li>${escHtml(t)}</li>`).join('')}</ul>` : '');
+    const offSite = dayPlan.filter(p => !p.roomObj && rpIsOffSiteRoom(p.room));
+    if (offSite.length) {
+      html += `<div class="rp-plan-head">Off the grid: ${offSite.map(p =>
+        escHtml(`${p.teacher}, ${p.room} ${fmtTime(minsToTime24(p.start))}–${fmtTime(minsToTime24(p.end))}`)).join('; ')}.</div>`;
+    }
+  }
+  if (a.problems.length) {
+    html += `<div class="rp-plan-head">${a.problems.length} row${a.problems.length === 1 ? '' : 's'} of the file skipped:</div>`
+      + `<ul class="rp-plan-issues">${a.problems.map(p => `<li>Row ${p.line}: ${escHtml(p.text)}</li>`).join('')}</ul>`;
+  }
+  bar.innerHTML = html;
+}
+
 // Room Plan's grid: same header/time-column/room-column scaffolding as
 // rsBuildGrid, but each room column renders one pale .rp-block per teacher
 // (their full start-to-end span, no gap-splitting) with a darker .rp-segment
@@ -1860,7 +2160,9 @@ function rpTeacherBlocksForRoom(evts, room) {
 // exactly are they busy," with no student or lesson-item detail. printMode
 // only drives sizing (reusing rsBuildGrid's print scale-to-fit constants) —
 // unlike Room Detail's old print, Room Plan always renders in color.
-function rpBuildGrid(evts, rooms, printMode) {
+// dayPlan (rpPlanForDay) switches blocks to the room plan; flags (outlines)
+// are screen-only, since the printed chart is for the wall, not for checking.
+function rpBuildGrid(evts, rooms, printMode, dayPlan) {
   if (!evts.length && !rooms.length) return '';
   const ROOM_W = printMode
     ? Math.max(PRINT_MIN_ROOM_W[printMode], Math.min(PRINT_MAX_ROOM_W[printMode], PRINT_TARGET_WIDTH[printMode] / Math.max(rooms.length, 1)))
@@ -1871,6 +2173,11 @@ function rpBuildGrid(evts, rooms, printMode) {
     const s = timeToMins(e.from_time), n = timeToMins(e.to_time);
     if (s < lo) lo = s;
     if (n > hi) hi = n;
+  });
+  const shownLabels = new Set(rooms.map(r => r.raw_facility_label));
+  (dayPlan || []).filter(p => p.roomObj && shownLabels.has(p.roomObj.raw_facility_label)).forEach(p => {
+    if (p.start < lo) lo = p.start;
+    if (p.end > hi) hi = p.end;
   });
   if (!isFinite(lo)) { lo = 9 * 60; hi = 18 * 60; }
   lo = Math.floor(lo / 30) * 30;
@@ -1901,7 +2208,10 @@ function rpBuildGrid(evts, rooms, printMode) {
       const cls = mins % 60 === 0 ? ' on-hour' : (mins % 30 === 0 ? ' half-hour' : '');
       html += `<div class="rs-slot-row${cls}" style="height:${PX}px"></div>`;
     }
-    rpTeacherBlocksForRoom(evts, room).forEach(block => {
+    // The plan only covers the physical rooms; an extra column (a teacher's
+    // home or virtual studio, on screen only) draws as before, unflagged.
+    const roomPlan = room.room_type === 'physical' ? dayPlan : null;
+    rpTeacherBlocksForRoom(evts, room, roomPlan).forEach(block => {
       const top = (block.start - lo) / 15 * PX;
       const height = Math.max((block.end - block.start) / 15 * PX - 2, 16);
       const light = block.isClass ? RP_COLOR_GROUP_LIGHT : RP_COLOR_PRIVATE_LIGHT;
@@ -1917,12 +2227,23 @@ function rpBuildGrid(evts, rooms, printMode) {
         inner += `<div class="rp-segment" style="top:${segTop}px;height:${segHeight}px;background:${segCol.bg}"></div>`;
       });
 
+      const note = !roomPlan ? ''
+        : block.unplanned ? 'Booked in ASAP, not in the room plan'
+        : block.clashWith.length ? `Overlaps ${block.clashWith.map(o => o.name).join(', ')}`
+        : block.overrun ? `Booked past the planned ${fmtTime(minsToTime24(block.plannedStart))}–${fmtTime(minsToTime24(block.plannedEnd))}`
+        : block.bookings.length ? 'Planned; dark is booked in ASAP' : 'Planned; nothing booked in ASAP yet';
       const dataAttrs = printMode ? '' : [
         `data-teacher="${escHtml(block.name)}"`, `data-facility="${escHtml(roomDisplayName(room))}"`,
         `data-from="${escHtml(fmtTime(minsToTime24(block.start)))}"`, `data-to="${escHtml(fmtTime(minsToTime24(block.end)))}"`,
+        `data-note="${escHtml(note)}"`,
       ].join(' ');
+      const flag = printMode ? ''
+        : block.clashWith && block.clashWith.length ? ' rp-flag-clash'
+        : block.unplanned || block.overrun ? ' rp-flag-unplanned' : '';
+      const lanes = block.lanes || 1;
+      const laneStyle = lanes > 1 ? `left:calc(${(block.lane / lanes) * 100}% + 1px);right:auto;width:calc(${100 / lanes}% - 2px);` : '';
 
-      html += `<div class="rp-block${block.isClass ? ' is-class' : ''}" ${dataAttrs} style="top:${top}px;height:${height}px;background:${light.bg};border-left-color:${light.border}">${inner}</div>`;
+      html += `<div class="rp-block${block.isClass ? ' is-class' : ''}${flag}" ${dataAttrs} style="${laneStyle}top:${top}px;height:${height}px;background:${light.bg};border-left-color:${light.border}">${inner}</div>`;
     });
     html += '</div>';
   });
@@ -2017,11 +2338,16 @@ function richmondPrintDayOptions() {
 
 function renderRPDayTabs() {
   const bar = document.getElementById('rp-day-tabs');
-  const days = RS_DAYS_ORDER.filter(d => state.data.events.some(e => siteToBranch(e.site) === 'Richmond' && e.day === d));
+  const days = rpDaysWithData();
+  const plan = rpPlanForScope();
   bar.innerHTML = days.map(d => {
     const date = rsDateForSiteDay('Richmond', d);
     const dateLabel = date ? ` <span class="rs-day-tab-date">${escHtml(fmtDateShort(date))}</span>` : '';
-    return `<button class="rs-day-tab${d === state.rp.activeDay ? ' active' : ''}" data-day="${d}">${RS_DAYS_FULL[d].slice(0, 3)}${dateLabel}</button>`;
+    // How many room-plan issues each day has, so a clash on a day you're
+    // not looking at still shows.
+    const n = plan ? rpPlanIssues(d, plan.filter(p => p.day === d)).length : 0;
+    const count = n ? ` <span class="rs-tab-count rp-issue-count" title="${n} to check">${n}</span>` : '';
+    return `<button class="rs-day-tab${d === state.rp.activeDay ? ' active' : ''}" data-day="${d}">${RS_DAYS_FULL[d].slice(0, 3)}${dateLabel}${count}</button>`;
   }).join('');
 }
 
@@ -2030,13 +2356,14 @@ function renderRPGrid() {
   const empty = document.getElementById('rp-empty');
   const evts = rsForSiteDay('Richmond', state.rp.activeDay);
   const rooms = richmondColumns(evts);
+  renderRPPlanBar();
   if (!evts.length && !rooms.length) {
     grid.innerHTML = '';
     empty.classList.add('visible');
     return;
   }
   empty.classList.remove('visible');
-  grid.innerHTML = rpBuildGrid(evts, rooms, false);
+  grid.innerHTML = rpBuildGrid(evts, rooms, false, rpPlanForDay(state.rp.activeDay));
 }
 
 // Keeps the two print day-pickers current with Richmond's loaded dates,
@@ -2087,17 +2414,19 @@ function rpPrintTabloid(dayFilter) {
   const pages = [];
   days.forEach(day => {
     const allEvts = rsForSiteDay('Richmond', day);
-    if (dayFilter === 'all' && !allEvts.length) return;
+    const dayPlan = rpPlanForDay(day);
+    if (dayFilter === 'all' && !allEvts.length && !(dayPlan || []).some(p => p.roomObj)) return;
     const evts = allEvts.filter(e => roomLabels.has(e.facility_raw));
-    pages.push({ day, date: rsDateForSiteDay('Richmond', day), html: rpBuildGrid(evts, rooms, 'tabloid') });
+    pages.push({ day, date: rsDateForSiteDay('Richmond', day), html: rpBuildGrid(evts, rooms, 'tabloid', dayPlan) });
   });
   if (!pages.length) { toast('Nothing to print for Richmond.', true); return; }
   renderRPPrintPages(pages, 'tabloid');
 }
 
-// A day with nothing booked in a physical room has nothing to show, whether
-// that's the single day picked or one of the seven in "all week" — so both
-// cases just end up with no page for that day.
+// A day with nothing booked or planned in a physical room has nothing to
+// show, whether that's the single day picked or one of the seven in "all
+// week" — so both cases just end up with no page for that day. A room planned
+// but not booked yet is in use for this chart's purpose, so it gets a column.
 function rpPrintLetter(dayFilter) {
   const allRooms = rsRoomsForSite('Richmond', true);
   if (!allRooms.length) {
@@ -2108,12 +2437,14 @@ function rpPrintLetter(dayFilter) {
   const pages = [];
   days.forEach(day => {
     const evts = rsForSiteDay('Richmond', day).filter(e => allRooms.some(r => r.raw_facility_label === e.facility_raw));
-    if (!evts.length) return;
-    const bookedLabels = new Set(evts.map(e => e.facility_raw));
-    const rooms = allRooms.filter(r => bookedLabels.has(r.raw_facility_label));
-    pages.push({ day, date: rsDateForSiteDay('Richmond', day), html: rpBuildGrid(evts, rooms, 'letter') });
+    const dayPlan = rpPlanForDay(day);
+    const usedLabels = new Set(evts.map(e => e.facility_raw));
+    (dayPlan || []).forEach(p => { if (p.roomObj) usedLabels.add(p.roomObj.raw_facility_label); });
+    if (!usedLabels.size) return;
+    const rooms = allRooms.filter(r => usedLabels.has(r.raw_facility_label));
+    pages.push({ day, date: rsDateForSiteDay('Richmond', day), html: rpBuildGrid(evts, rooms, 'letter', dayPlan) });
   });
-  if (!pages.length) { toast('Nothing booked in a Richmond physical room for the selected day.', true); return; }
+  if (!pages.length) { toast('Nothing booked or planned in a Richmond physical room for the selected day.', true); return; }
   renderRPPrintPages(pages, 'letter');
 }
 
@@ -2130,7 +2461,7 @@ function loadRPPrefs() {
 // Restores the last-viewed day on refresh — falling back to the first day
 // with data whenever the saved day no longer applies (e.g. a new upload).
 function initRoomPlanState() {
-  const days = RS_DAYS_ORDER.filter(d => state.data.events.some(e => siteToBranch(e.site) === 'Richmond' && e.day === d));
+  const days = rpDaysWithData();
   state.rp.days = days;
   const saved = loadRPPrefs();
   state.rp.activeDay = (saved && days.includes(saved.day)) ? saved.day : (days[0] || '');
@@ -3224,7 +3555,7 @@ document.getElementById('rp-grid-wrap').addEventListener('mousemove', (e) => {
   const tooltip = document.getElementById('rp-tooltip');
   if (!el) { tooltip.style.display = 'none'; return; }
   document.getElementById('rp-tt-title').textContent = el.dataset.teacher;
-  const lines = [el.dataset.facility, `${el.dataset.from}–${el.dataset.to}`];
+  const lines = [el.dataset.facility, `${el.dataset.from}–${el.dataset.to}`, el.dataset.note].filter(Boolean);
   document.getElementById('rp-tt-body').innerHTML = lines.map(escHtml).join('<br>');
   tooltip.style.display = 'block';
   tooltip.style.left = (e.clientX + 14) + 'px';
