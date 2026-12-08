@@ -326,6 +326,11 @@ body {
    overlap, dashed where ASAP has a booking the plan doesn't account for. */
 .rp-block.rp-flag-clash { outline: 2px solid var(--red); outline-offset: -2px; }
 .rp-block.rp-flag-unplanned { outline: 2px dashed var(--red); outline-offset: -2px; }
+/* Practice rental hours (see RENTAL_HOURS_FILES), on Room Detail and Room
+   Plan: hatched green, so time open for students to book never reads as a
+   lesson or a teacher's block. Drawn first in each column, under them. */
+.rs-event.rs-rental, .rp-block.rp-rental, .rp-rental-key { background: repeating-linear-gradient(135deg, #e4f3e9 0 5px, #d0eadb 5px 10px); border-left: 3px solid #5aa874; }
+.rp-rental-key { display: inline-block; width: 16px; height: 10px; vertical-align: -1px; margin-right: 3px; box-sizing: border-box; }
 #rp-plan-bar { flex-shrink: 0; max-height: 132px; overflow: auto; padding: 6px 16px; border-bottom: 1px solid var(--rule); background: var(--paper); font-size: 12px; color: var(--muted); }
 #rp-plan-bar:empty { display: none; }
 #rp-plan-bar code { font-family: 'DM Mono', monospace; font-size: 11px; }
@@ -922,6 +927,9 @@ const state = {
     // data/room-assignments.csv: which Richmond room each teacher holds and
     // when, booked or not (see "ROOM PLAN ASSIGNMENTS"). Every quarter's rows.
     assignments: { rows: [], problems: [], error: null },
+    // RENTAL_HOURS_FILES, parsed: when each Richmond room is open for
+    // students to book practice time, keyed by rpTermKey of the quarter.
+    rentals: {},
   },
 
   lf: {
@@ -1303,7 +1311,7 @@ async function fetchAllRows(table) {
 }
 
 async function fetchAllData() {
-  const [openSlotsRes, eventsRes, roomsRes, uploadsRes, signPrintsRes, scopeProbe, assignments] = await Promise.all([
+  const [openSlotsRes, eventsRes, roomsRes, uploadsRes, signPrintsRes, scopeProbe, assignments, rentals] = await Promise.all([
     fetchAllRows('open_slots'),
     fetchAllRows('master_schedule_events'),
     fetchAllRows('rooms'),
@@ -1313,8 +1321,10 @@ async function fetchAllData() {
     // in its single-dataset mode rather than blocking the load.
     state.sb.from('report_uploads').select('scope').limit(1),
     fetchRoomAssignments(),
+    fetchRentalHours(),
   ]);
   state.data.assignments = assignments;
+  state.data.rentals = rentals;
   state.scopesAvailable = !scopeProbe.error;
   if (!state.scopesAvailable) state.scope = 'current';
   state.data.byScope = { current: { openSlots: [], events: [] }, next: { openSlots: [], events: [] } };
@@ -1780,7 +1790,9 @@ const PRINT_TARGET_WIDTH = { tabloid: 1450, letter: 950 };
 const PRINT_MAX_ROOM_W = { tabloid: 115, letter: 85 };
 const PRINT_MIN_ROOM_W = { tabloid: 60, letter: 40 };
 
-function rsBuildGrid(evts, rooms) {
+// rentals (rentalBlocksForDay) is Richmond's practice rental hours that day,
+// drawn under the lessons; [] for every other site.
+function rsBuildGrid(evts, rooms, rentals = []) {
   if (!evts.length && !rooms.length) return '';
   const ROOM_W = 140;
 
@@ -1789,6 +1801,10 @@ function rsBuildGrid(evts, rooms) {
     const s = timeToMins(e.from_time), n = timeToMins(e.to_time);
     if (s < lo) lo = s;
     if (n > hi) hi = n;
+  });
+  rentalsInRooms(rentals, rooms).forEach(r => {
+    if (r.start < lo) lo = r.start;
+    if (r.end > hi) hi = r.end;
   });
   if (!isFinite(lo)) { lo = 9 * 60; hi = 18 * 60; }
   lo = Math.floor(lo / 30) * 30;
@@ -1818,6 +1834,7 @@ function rsBuildGrid(evts, rooms) {
       const cls = mins % 60 === 0 ? ' on-hour' : (mins % 30 === 0 ? ' half-hour' : '');
       html += `<div class="rs-slot-row${cls}" style="height:${PX}px"></div>`;
     }
+    html += rentalBlocksHtml(rentals, room, lo, PX, 'rs', false);
     evts.filter(e => e.facility_raw === room.raw_facility_label).forEach(ev => {
       const evIdx = evts.indexOf(ev);
       const startM = timeToMins(ev.from_time), endM = timeToMins(ev.to_time);
@@ -1999,7 +2016,8 @@ function rpDaysWithData() {
   const plan = rpPlanForScope() || [];
   return RS_DAYS_ORDER.filter(d =>
     state.data.events.some(e => siteToBranch(e.site) === 'Richmond' && e.day === d)
-    || plan.some(r => r.day === d && r.roomObj));
+    || plan.some(r => r.day === d && r.roomObj)
+    || rentalBlocksForDay(d).some(r => r.roomObj));
 }
 
 // Groups a room's events by teacher into one span each — earliest start to
@@ -2121,6 +2139,168 @@ function rpIsOffSiteRoom(name) {
   return /virtual|home|online|zoom|studio/i.test(name || '');
 }
 
+// ── PRACTICE RENTAL HOURS ────────────────────────────────────────────────────────
+// When each Richmond room is open for students to book practice time. ASAP
+// has no record of it, so it comes from a hand-kept CSV per quarter, read in
+// the shape it's kept in: one row per room ("A (Recital Hall)", "B", ...),
+// one column per weekday, each cell a range ("11:00 AM - 5:00 PM"), several
+// separated by ";", or blank / "Block entire day" for no rental that day.
+// Room Detail and Room Plan draw it as hatched green blocks under the
+// lessons. A quarter missing from this list just shows no rental hours.
+const RENTAL_HOURS_FILES = {
+  'Winter 2027': 'data/rdb-rental-hours-winter-2027.csv',
+};
+
+// A cell's ranges as [{ start, end }] in minutes, [] for no rental, or null
+// if it can't be read (listed in Room Plan's strip rather than guessed at).
+function rentalParseCell(cell) {
+  const v = String(cell || '').trim();
+  if (!v || /^(block|closed|none|n\/?a)\b/i.test(v) || /^[-–—]+$/.test(v)) return [];
+  const ranges = [];
+  for (const part of v.split(/[;,\n]/).map(x => x.trim()).filter(Boolean)) {
+    const ends = part.split(/\s*(?:[-–—]|\bto\b)\s*/i);
+    if (ends.length !== 2) return null;
+    const start = rpParseClock(ends[0]), end = rpParseClock(ends[1]);
+    if (start == null || end == null || end <= start) return null;
+    ranges.push({ start, end });
+  }
+  return ranges;
+}
+
+function mapRentalHoursRows(rows, url) {
+  const header = (rows[0] || []).map(h => String(h || '').trim());
+  const roomCol = headerIndex(header, /^room$/i);
+  const dayCols = header.map((h, i) => ({ i, day: i === roomCol ? null : rpParseDay(h) })).filter(c => c.day);
+  // Same SPA-rewrite trap as the room plan: a missing file comes back as
+  // index.html with a 200, which has no Room column.
+  if (roomCol < 0 || !dayCols.length) return { rows: [], problems: [], error: `${url} has no Room column or weekday columns` };
+  const out = [], problems = [];
+  rows.slice(1).forEach((row, i) => {
+    const line = i + 2;
+    const room = String(row[roomCol] || '').trim();
+    if (!room) {
+      if (row.some(c => String(c || '').trim())) problems.push({ line, text: 'no room' });
+      return;
+    }
+    dayCols.forEach(({ i: c, day }) => {
+      const cell = String(row[c] || '').trim();
+      const ranges = rentalParseCell(cell);
+      if (!ranges) { problems.push({ line, text: `${room}, ${RS_DAYS_FULL[day]}: "${cell}" isn't a time range (e.g. 11:00 AM - 5:00 PM)` }); return; }
+      ranges.forEach(r => out.push({ line, room, day, start: r.start, end: r.end }));
+    });
+  });
+  return { rows: out, problems, error: null };
+}
+
+async function fetchRentalHours() {
+  const out = {};
+  await Promise.all(Object.entries(RENTAL_HOURS_FILES).map(async ([term, url]) => {
+    try {
+      const res = await fetch(url, { cache: 'no-cache' });
+      out[rpTermKey(term)] = res.ok
+        ? { url, ...mapRentalHoursRows(parseCsv(await res.text()), url) }
+        : { url, rows: [], problems: [], error: `${url} couldn't be loaded (${res.status})` };
+    } catch (err) {
+      out[rpTermKey(term)] = { url, rows: [], problems: [], error: `${url} couldn't be loaded (${err.message})` };
+    }
+  }));
+  return out;
+}
+
+// The quarter on screen's rental file, or null if it has none.
+function rentalHoursForScope() {
+  return state.data.rentals[rpTermKey(scopeLabel(state.scope))] || null;
+}
+
+// "A (Recital Hall)": the sheet's room names carry the door letter with the
+// room's name in brackets, which rpRoomForName doesn't take whole.
+function rentalRoomFor(name) {
+  const m = String(name || '').match(/^([^(]*?)\s*\(([^)]*)\)\s*$/);
+  return rpRoomForName(name) || (m && (rpRoomForName(m[1]) || rpRoomForName(m[2]))) || null;
+}
+
+// This day's rental ranges, each with its registry room (null if the name
+// matches no Richmond room); [] when the quarter has no rental file.
+function rentalBlocksForDay(day) {
+  const rent = rentalHoursForScope();
+  if (!rent) return [];
+  return rent.rows.filter(r => r.day === day).map(r => ({ ...r, roomObj: rentalRoomFor(r.room) }));
+}
+
+function rentalsInRooms(rentals, rooms) {
+  const labels = new Set(rooms.map(r => r.raw_facility_label));
+  return rentals.filter(r => r.roomObj && labels.has(r.roomObj.raw_facility_label));
+}
+
+// One room's rental blocks, for Room Detail ('rs', reusing .rs-event and its
+// tooltip) or Room Plan ('rp', reusing .rp-block and its tooltip).
+function rentalBlocksHtml(rentals, room, lo, PX, kind, printMode) {
+  return rentalsInRooms(rentals, [room]).map(r => {
+    const top = (r.start - lo) / 15 * PX;
+    const height = Math.max((r.end - r.start) / 15 * PX - 2, 16);
+    const from = fmtTime(minsToTime24(r.start)), to = fmtTime(minsToTime24(r.end));
+    if (kind === 'rs') {
+      const attrs = [
+        'data-item="Practice rental"', 'data-instructor="Open for students to book"', 'data-student=""',
+        `data-from="${escHtml(from)}"`, `data-to="${escHtml(to)}"`, `data-facility="${escHtml(room.raw_facility_label)}"`,
+        'data-type="RENTAL"', 'data-conflict="false"',
+      ].join(' ');
+      let inner = '<span class="rs-event-item">Practice rental</span>';
+      if (height >= 36) inner += `<span class="rs-event-info">${from}–${to}</span>`;
+      return `<div class="rs-event rs-rental" ${attrs} style="top:${top}px;height:${height}px">${inner}</div>`;
+    }
+    const attrs = printMode ? '' : [
+      'data-teacher="Practice rental"', `data-facility="${escHtml(roomDisplayName(room))}"`,
+      `data-from="${escHtml(from)}"`, `data-to="${escHtml(to)}"`, 'data-note="Open for students to book practice time"',
+    ].join(' ');
+    let inner = '<span class="rp-block-name">Practice rental</span>';
+    if (height >= 36) inner += `<span class="rp-block-span">${from}–${to}</span>`;
+    return `<div class="rp-block rp-rental" ${attrs} style="top:${top}px;height:${height}px">${inner}</div>`;
+  }).join('');
+}
+
+// Rental hours that run into a teacher's time in that room (planned or booked
+// in ASAP: the same blocks Room Plan draws), and room names that match no
+// Richmond room. Rental is meant for time the room is otherwise free, so an
+// overlap means one of the two is out of date.
+function rentalIssues(day) {
+  const rentals = rentalBlocksForDay(day);
+  if (!rentals.length) return [];
+  const issues = [];
+  const span = (s, e) => `${fmtTime(minsToTime24(s))}–${fmtTime(minsToTime24(e))}`;
+  const evts = rsForSiteDay('Richmond', day);
+  const dayPlan = rpPlanForDay(day);
+  rentals.forEach(r => {
+    if (!r.roomObj) {
+      issues.push(`Rental hours: "${r.room}" ${span(r.start, r.end)} doesn't match a Richmond room, so it's not on the grid`);
+      return;
+    }
+    rpTeacherBlocksForRoom(evts, r.roomObj, dayPlan).filter(b => b.start < r.end && b.end > r.start).forEach(b => {
+      issues.push(`${roomDisplayNameShort(r.roomObj)} ${span(Math.max(b.start, r.start), Math.min(b.end, r.end))}: practice rental hours overlap ${b.name}`);
+    });
+  });
+  return issues;
+}
+
+// Room Plan strip lines for the rental file: where it came from, then this
+// day's issues and any cells that couldn't be read.
+function rentalPlanBarHtml(day) {
+  const rent = rentalHoursForScope();
+  if (!rent) return '';
+  const fileLine = `<code>${escHtml(rent.url)}</code>`;
+  if (rent.error) return `<div class="rp-plan-head">Practice rental hours not loaded: ${escHtml(rent.error)}.</div>`;
+  const issues = rentalIssues(day);
+  let html = `<div class="rp-plan-head"><span class="rp-rental-key"></span>Practice rental hours, open for students to book, from ${fileLine}. `
+    + (issues.length ? `<b>${issues.length} to check on ${RS_DAYS_FULL[day]}:</b>` : '')
+    + '</div>'
+    + (issues.length ? `<ul class="rp-plan-issues">${issues.map(t => `<li>${escHtml(t)}</li>`).join('')}</ul>` : '');
+  if (rent.problems.length) {
+    html += `<div class="rp-plan-head">${rent.problems.length} cell${rent.problems.length === 1 ? '' : 's'} of the rental file skipped:</div>`
+      + `<ul class="rp-plan-issues">${rent.problems.map(p => `<li>Row ${p.line}: ${escHtml(p.text)}</li>`).join('')}</ul>`;
+  }
+  return html;
+}
+
 // The strip above Room Plan's grid: which file and quarter the plan came
 // from, then this day's issues. Screen-only; prints never show it.
 function renderRPPlanBar() {
@@ -2150,6 +2330,7 @@ function renderRPPlanBar() {
     html += `<div class="rp-plan-head">${a.problems.length} row${a.problems.length === 1 ? '' : 's'} of the file skipped:</div>`
       + `<ul class="rp-plan-issues">${a.problems.map(p => `<li>Row ${p.line}: ${escHtml(p.text)}</li>`).join('')}</ul>`;
   }
+  html += rentalPlanBarHtml(state.rp.activeDay);
   bar.innerHTML = html;
 }
 
@@ -2162,7 +2343,9 @@ function renderRPPlanBar() {
 // unlike Room Detail's old print, Room Plan always renders in color.
 // dayPlan (rpPlanForDay) switches blocks to the room plan; flags (outlines)
 // are screen-only, since the printed chart is for the wall, not for checking.
-function rpBuildGrid(evts, rooms, printMode, dayPlan) {
+// rentals (rentalBlocksForDay) are drawn under the teacher blocks, in print too:
+// the wall chart is also where the desk looks for a free practice room.
+function rpBuildGrid(evts, rooms, printMode, dayPlan, rentals = []) {
   if (!evts.length && !rooms.length) return '';
   const ROOM_W = printMode
     ? Math.max(PRINT_MIN_ROOM_W[printMode], Math.min(PRINT_MAX_ROOM_W[printMode], PRINT_TARGET_WIDTH[printMode] / Math.max(rooms.length, 1)))
@@ -2178,6 +2361,10 @@ function rpBuildGrid(evts, rooms, printMode, dayPlan) {
   (dayPlan || []).filter(p => p.roomObj && shownLabels.has(p.roomObj.raw_facility_label)).forEach(p => {
     if (p.start < lo) lo = p.start;
     if (p.end > hi) hi = p.end;
+  });
+  rentalsInRooms(rentals, rooms).forEach(r => {
+    if (r.start < lo) lo = r.start;
+    if (r.end > hi) hi = r.end;
   });
   if (!isFinite(lo)) { lo = 9 * 60; hi = 18 * 60; }
   lo = Math.floor(lo / 30) * 30;
@@ -2211,6 +2398,7 @@ function rpBuildGrid(evts, rooms, printMode, dayPlan) {
     // The plan only covers the physical rooms; an extra column (a teacher's
     // home or virtual studio, on screen only) draws as before, unflagged.
     const roomPlan = room.room_type === 'physical' ? dayPlan : null;
+    html += rentalBlocksHtml(rentals, room, lo, PX, 'rp', printMode);
     rpTeacherBlocksForRoom(evts, room, roomPlan).forEach(block => {
       const top = (block.start - lo) / 15 * PX;
       const height = Math.max((block.end - block.start) / 15 * PX - 2, 16);
@@ -2261,7 +2449,8 @@ function renderSiteTabs() {
 
 function renderDayTabs() {
   const bar = document.getElementById('rs-day-tabs');
-  const days = RS_DAYS_ORDER.filter(d => state.data.events.some(e => siteToBranch(e.site) === state.rs.activeSite && e.day === d));
+  const days = RS_DAYS_ORDER.filter(d => state.data.events.some(e => siteToBranch(e.site) === state.rs.activeSite && e.day === d)
+    || (state.rs.activeSite === 'Richmond' && rentalBlocksForDay(d).some(r => r.roomObj)));
   bar.innerHTML = days.map(d => {
     const date = rsDateForSiteDay(state.rs.activeSite, d);
     const dateLabel = date ? ` <span class="rs-day-tab-date">${escHtml(fmtDateShort(date))}</span>` : '';
@@ -2280,7 +2469,8 @@ function renderRSGrid() {
     return;
   }
   empty.classList.remove('visible');
-  grid.innerHTML = rsBuildGrid(evts, rooms);
+  const rentals = state.rs.activeSite === 'Richmond' ? rentalBlocksForDay(state.rs.activeDay) : [];
+  grid.innerHTML = rsBuildGrid(evts, rooms, rentals);
 }
 
 // Only the rooms actually booked in `evts` — looked up in the registry for
@@ -2345,7 +2535,7 @@ function renderRPDayTabs() {
     const dateLabel = date ? ` <span class="rs-day-tab-date">${escHtml(fmtDateShort(date))}</span>` : '';
     // How many room-plan issues each day has, so a clash on a day you're
     // not looking at still shows.
-    const n = plan ? rpPlanIssues(d, plan.filter(p => p.day === d)).length : 0;
+    const n = (plan ? rpPlanIssues(d, plan.filter(p => p.day === d)).length : 0) + rentalIssues(d).length;
     const count = n ? ` <span class="rs-tab-count rp-issue-count" title="${n} to check">${n}</span>` : '';
     return `<button class="rs-day-tab${d === state.rp.activeDay ? ' active' : ''}" data-day="${d}">${RS_DAYS_FULL[d].slice(0, 3)}${dateLabel}${count}</button>`;
   }).join('');
@@ -2363,7 +2553,7 @@ function renderRPGrid() {
     return;
   }
   empty.classList.remove('visible');
-  grid.innerHTML = rpBuildGrid(evts, rooms, false, rpPlanForDay(state.rp.activeDay));
+  grid.innerHTML = rpBuildGrid(evts, rooms, false, rpPlanForDay(state.rp.activeDay), rentalBlocksForDay(state.rp.activeDay));
 }
 
 // Keeps the two print day-pickers current with Richmond's loaded dates,
@@ -2415,9 +2605,10 @@ function rpPrintTabloid(dayFilter) {
   days.forEach(day => {
     const allEvts = rsForSiteDay('Richmond', day);
     const dayPlan = rpPlanForDay(day);
-    if (dayFilter === 'all' && !allEvts.length && !(dayPlan || []).some(p => p.roomObj)) return;
+    const rentals = rentalBlocksForDay(day);
+    if (dayFilter === 'all' && !allEvts.length && !(dayPlan || []).some(p => p.roomObj) && !rentals.some(r => r.roomObj)) return;
     const evts = allEvts.filter(e => roomLabels.has(e.facility_raw));
-    pages.push({ day, date: rsDateForSiteDay('Richmond', day), html: rpBuildGrid(evts, rooms, 'tabloid', dayPlan) });
+    pages.push({ day, date: rsDateForSiteDay('Richmond', day), html: rpBuildGrid(evts, rooms, 'tabloid', dayPlan, rentals) });
   });
   if (!pages.length) { toast('Nothing to print for Richmond.', true); return; }
   renderRPPrintPages(pages, 'tabloid');
@@ -2426,7 +2617,8 @@ function rpPrintTabloid(dayFilter) {
 // A day with nothing booked or planned in a physical room has nothing to
 // show, whether that's the single day picked or one of the seven in "all
 // week" — so both cases just end up with no page for that day. A room planned
-// but not booked yet is in use for this chart's purpose, so it gets a column.
+// but not booked yet, or open for practice rental, is in use for this chart's
+// purpose, so it gets a column.
 function rpPrintLetter(dayFilter) {
   const allRooms = rsRoomsForSite('Richmond', true);
   if (!allRooms.length) {
@@ -2440,9 +2632,11 @@ function rpPrintLetter(dayFilter) {
     const dayPlan = rpPlanForDay(day);
     const usedLabels = new Set(evts.map(e => e.facility_raw));
     (dayPlan || []).forEach(p => { if (p.roomObj) usedLabels.add(p.roomObj.raw_facility_label); });
+    const rentals = rentalBlocksForDay(day);
+    rentals.forEach(r => { if (r.roomObj) usedLabels.add(r.roomObj.raw_facility_label); });
     if (!usedLabels.size) return;
     const rooms = allRooms.filter(r => usedLabels.has(r.raw_facility_label));
-    pages.push({ day, date: rsDateForSiteDay('Richmond', day), html: rpBuildGrid(evts, rooms, 'letter', dayPlan) });
+    pages.push({ day, date: rsDateForSiteDay('Richmond', day), html: rpBuildGrid(evts, rooms, 'letter', dayPlan, rentals) });
   });
   if (!pages.length) { toast('Nothing booked or planned in a Richmond physical room for the selected day.', true); return; }
   renderRPPrintPages(pages, 'letter');
