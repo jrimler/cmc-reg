@@ -1,20 +1,18 @@
 Term,Teacher,Day,Branch,Room,From,To
 Winter 2027,Deszon Claiborne,Monday,Richmond,Multi-Purpose,6:30 PM,9:00 PM
 Winter 2027,Lilia Zheltova,Monday,Richmond,Recital Hall,6:30 PM,9:00 PM
-Winter 2027,Gloria Justen,Monday,Richmond,Room B,4:15 PM,6:15 PM
+Winter 2027,Gloria Justen,Monday,Richmond,Piano Lab,4:15 PM,7:15 PM
 Winter 2027,Tony Martinez,Monday,Richmond,Multi-Purpose,12:00 PM,5:00 PM
 Winter 2027,Janis Mercer,Monday,Richmond,Room D,4:00 PM,7:00 PM
 Winter 2027,Max Miller-Loran,Monday,Richmond,Room E,5:30 PM,9:00 PM
 Winter 2027,Manny Vousé,Monday,Richmond,Room E,4:00 PM,4:30 PM
 Winter 2027,Tatyana Mikhaylenko,Monday,Richmond,Room F,3:00 PM,7:00 PM
-Winter 2027,Alex Candelaria,Monday,Richmond,Room J,1:15 PM,6:30 PM
-Winter 2027,Alex Candelaria,Monday,Richmond,Room B,6:30 PM,9:00 PM
+Winter 2027,Alex Candelaria,Monday,Richmond,Room B,1:15 PM,9:00 PM
 Winter 2027,Christian Bonvin,Monday,Richmond,Room K,12:45 PM,6:00 PM
 Winter 2027,Julia Grizzell,Monday,Richmond,Room L,1:00 PM,7:30 PM
 Winter 2027,Elizabeth Prior,Monday,Richmond,Room C,5:00 PM,9:00 PM
 Winter 2027,Deszon Claiborne,Tuesday,Richmond,Multi-Purpose,5:00 PM,8:30 PM
 Winter 2027,Christian Bonvin,Tuesday,Richmond,Piano Lab,6:00 PM,8:00 PM
-Winter 2027,Clif Payne,Tuesday,Richmond,Piano Lab,2:00 PM,5:30 PM
 Winter 2027,Loretta Taylor,Tuesday,Richmond,Recital Hall,4:30 PM,9:00 PM
 Winter 2027,Beth Wilmurt,Tuesday,Richmond,Recital Hall,10:15 AM,11:45 AM
 Winter 2027,Christopher Basso,Tuesday,Richmond,Room B,8:00 PM,8:30 PM
@@ -23,8 +21,8 @@ Winter 2027,Tony Martinez,Tuesday,Richmond,Room C,1:15 PM,8:30 PM
 Winter 2027,Matylda ROTKIEWICZ,Tuesday,Richmond,Room D,1:15 PM,9:00 PM
 Winter 2027,Sharon Wayne,Tuesday,Richmond,Room E,4:00 PM,8:30 PM
 Winter 2027,Daniel Magazin,Tuesday,Richmond,Room F,12:45 PM,8:45 PM
+Winter 2027,Clif Payne,Tuesday,Richmond,Room H,2:00 PM,9:00 PM
 Winter 2027,Christian Bonvin,Tuesday,Richmond,Room K,12:30 PM,6:00 PM
-Winter 2027,Clif Payne,Tuesday,Richmond,Room K,5:30 PM,9:00 PM
 Winter 2027,Diane Grubbe,Tuesday,Richmond,Room L,2:30 PM,7:45 PM
 Winter 2027,Clare Hedin,Tuesday,Richmond,Virtual Classroom,5:00 PM,9:00 PM
 Winter 2027,Ben Snellings,Wednesday,Richmond,Piano Lab,5:45 PM,8:45 PM
@@ -48,6 +46,7 @@ Winter 2027,Manny Vousé,Thursday,Richmond,Room C,5:45 PM,8:30 PM
 Winter 2027,Gloria Justen,Thursday,Richmond,Room D,4:30 PM,8:00 PM
 Winter 2027,Sharon Wayne,Thursday,Richmond,Room E,4:15 PM,8:30 PM
 Winter 2027,Daniel Magazin,Thursday,Richmond,Room F,1:00 PM,8:30 PM
+Winter 2027,Adam Torres,Thursday,Richmond,Room J,3:00 PM,8:00 PM
 Winter 2027,Julia Grizzell,Thursday,Richmond,Room K,1:00 PM,6:00 PM
 Winter 2027,Davide Verotta,Thursday,Richmond,Room K,6:15 PM,9:00 PM
 Winter 2027,Christopher Basso,Thursday,Richmond,Room L,3:15 PM,5:30 PM
