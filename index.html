@@ -243,7 +243,7 @@ body {
 .rs-site-tab:hover { color: var(--ink); }
 .rs-site-tab.active { color: var(--teal); border-bottom-color: var(--teal); }
 
-#rs-day-tabs, #dd-day-tabs, #rp-day-tabs, #rm-room-tabs { height: 38px; flex-shrink: 0; display: flex; align-items: center; background: var(--paper-dark); border-bottom: 1.5px solid var(--rule); padding: 0 18px; gap: 5px; }
+#dd-day-tabs, #rp-day-tabs, #rm-room-tabs { height: 38px; flex-shrink: 0; display: flex; align-items: center; background: var(--paper-dark); border-bottom: 1.5px solid var(--rule); padding: 0 18px; gap: 5px; }
 .rs-day-tab { height: 28px; padding: 0 14px; border: none; border-radius: 3px; background: transparent; font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; transition: color 0.1s, background 0.1s; }
 .rs-day-tab:hover { color: var(--ink); background: rgba(0,0,0,0.05); }
 .rs-day-tab.active { color: var(--teal); background: var(--teal-soft); }
@@ -253,13 +253,29 @@ body {
 .rs-site-tab.active .rs-tab-count { background: rgba(42,100,150,0.12); color: var(--teal); }
 
 #dd-action-bar, #rp-action-bar, #rm-action-bar { flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; padding: 6px 16px; border-bottom: 1px solid var(--rule); background: #fff; gap: 10px; }
+#rp-action-bar { flex-wrap: wrap; }
+#rp-view-controls { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; flex-wrap: wrap; }
+.rp-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; background: #fff; border: 1.5px solid var(--rule); border-radius: 14px; font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; color: var(--muted); white-space: nowrap; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.rp-toggle::before { content: ''; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; box-sizing: border-box; }
+.rp-toggle[aria-pressed="true"] { color: var(--teal); border-color: var(--teal); background: var(--teal-soft); }
+.rp-toggle[aria-pressed="true"]::before { background: currentColor; }
+.rp-toggle:hover:not(:disabled) { border-color: var(--ink); }
+.rp-toggle:disabled { opacity: 0.45; cursor: default; }
+.rp-zoom { display: inline-flex; align-items: center; border: 1.5px solid var(--rule); border-radius: 4px; overflow: hidden; }
+.rp-zoom button { border: none; border-right: 1px solid var(--rule); background: #fff; color: var(--muted); font-family: 'DM Mono', monospace; cursor: pointer; height: 26px; }
+.rp-zoom button:last-child { border-right: none; }
+.rp-zoom button:hover:not(:disabled) { color: var(--ink); background: var(--paper); }
+.rp-zoom button:disabled { opacity: 0.35; cursor: default; }
+.rp-zoom-btn { width: 28px; font-size: 15px; line-height: 1; }
+.rp-zoom-level { min-width: 48px; font-size: 10px; }
+.rp-zoom-fit { padding: 0 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
 .rs-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; background: transparent; border: 1.5px solid var(--rule); border-radius: 4px; font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; color: var(--muted); white-space: nowrap; flex-shrink: 0; transition: border-color 0.15s, color 0.15s; }
 .rs-btn:hover { border-color: var(--ink); color: var(--ink); }
 .rs-print-group { display: inline-flex; align-items: center; gap: 6px; }
 .rs-day-select { padding: 5px 6px; border: 1.5px solid var(--rule); border-radius: 4px; font-family: 'DM Mono', monospace; font-size: 10px; background: #fff; color: var(--muted); }
 
-#rs-grid-wrap, #rp-grid-wrap, #rm-preview-wrap { flex: 1; overflow: auto; min-height: 0; position: relative; }
-#rs-grid, #rp-grid, .rp-print-grid { display: inline-flex; flex-direction: column; min-width: 100%; }
+#rp-grid-wrap, #rm-preview-wrap { flex: 1; overflow: auto; min-height: 0; position: relative; }
+#rp-grid, .rp-print-grid { display: inline-flex; flex-direction: column; min-width: 100%; }
 #rm-preview { max-width: 640px; margin: 24px auto; padding: 0 20px; }
 /* Room Signs change tracking — screen-only (lives in #rm-view, never in
    #rm-print-section), so none of it reaches the printed sign. */
@@ -305,8 +321,20 @@ body {
 #rs-tt-title, #rp-tt-title { font-weight: 500; margin-bottom: 5px; font-size: 13px; }
 #rs-tt-body, #rp-tt-body { font-family: 'DM Mono', monospace; font-size: 10px; line-height: 1.7; opacity: 0.82; }
 
-#rs-empty, #rp-empty, #rm-empty { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); }
-#rs-empty.visible, #rp-empty.visible, #rm-empty.visible { display: flex; }
+#rp-empty, #rm-empty { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); }
+#rp-empty.visible, #rm-empty.visible { display: flex; }
+
+/* Room View's on-screen zoom (state.rp.zoom). rpBuildGrid/rsBuildGrid scale
+   column width and row height themselves; text and the time column grow with
+   --rv-text, which is the zoom when zooming in and 1 when zooming out, so
+   zooming out fits more rooms without shrinking text past legible. Scoped to
+   #rp-grid: the print pages size themselves (see PRINT_* and @media print). */
+#rp-grid .rs-corner, #rp-grid .rs-time-col { width: calc(56px * var(--rv-text, 1)); }
+#rp-grid .rs-time-tick { font-size: calc(9px * var(--rv-text, 1)); }
+#rp-grid .rs-time-tick.on-hour { font-size: calc(10px * var(--rv-text, 1)); }
+#rp-grid .rs-room-col-head { font-size: calc(9px * var(--rv-text, 1)); }
+#rp-grid .rs-event-item, #rp-grid .rp-block-name { font-size: calc(10.5px * var(--rv-text, 1)); }
+#rp-grid .rs-event-info, #rp-grid .rp-block-span { font-size: calc(9px * var(--rv-text, 1)); }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
    ROOM PLAN STYLES
@@ -326,8 +354,8 @@ body {
    overlap, dashed where ASAP has a booking the plan doesn't account for. */
 .rp-block.rp-flag-clash { outline: 2px solid var(--red); outline-offset: -2px; }
 .rp-block.rp-flag-unplanned { outline: 2px dashed var(--red); outline-offset: -2px; }
-/* Practice rental hours (see RENTAL_HOURS_FILES), on Room Detail and Room
-   Plan: hatched green, so time open for students to book never reads as a
+/* Practice rental hours (see RENTAL_HOURS_FILES), on Room View and its
+   prints when its Rental hours toggle is on: hatched green, so time open for students to book never reads as a
    lesson or a teacher's block. Drawn first in each column, under them. */
 .rs-event.rs-rental, .rp-block.rp-rental, .rp-rental-key { background: repeating-linear-gradient(135deg, #e4f3e9 0 5px, #d0eadb 5px 10px); border-left: 3px solid #5aa874; }
 .rp-rental-key { display: inline-block; width: 16px; height: 10px; vertical-align: -1px; margin-right: 3px; box-sizing: border-box; }
@@ -578,8 +606,7 @@ body {
 
   <div class="view-switcher">
     <button class="view-btn" data-view="lessonFinder">Lesson Finder</button>
-    <button class="view-btn" data-view="roomDetail">Room Detail</button>
-    <button class="view-btn" data-view="roomPlan">Room Plan</button>
+    <button class="view-btn" data-view="roomPlan">Room View</button>
     <button class="view-btn" data-view="dailyDigest">Daily Digest</button>
     <button class="view-btn" data-view="roomSigns">Room Signs</button>
     <button class="view-btn admin-only-view-btn hidden" data-view="upload" id="upload-view-btn">Upload</button>
@@ -713,25 +740,26 @@ body {
     </div>
   </div>
 
-  <!-- ══ ROOM DETAIL VIEW ══════════════════════════════════════════════════ -->
-  <div id="rs-view" class="view">
-    <div id="rs-site-tabs"></div>
-    <div id="rs-day-tabs"></div>
-    <div id="rs-grid-wrap">
-      <div id="rs-grid"></div>
-      <div id="rs-empty">No events for this site and day.</div>
-    </div>
-  </div>
-
-  <!-- ══ ROOM PLAN VIEW ════════════════════════════════════════════════════ -->
+  <!-- ══ ROOM VIEW (was Room Detail + Room Plan) ═══════════════════════════ -->
   <div id="rp-view" class="view">
+    <div id="rs-site-tabs"></div>
     <div id="rp-day-tabs"></div>
     <div id="rp-action-bar">
-      <div class="rs-print-group">
+      <div id="rp-view-controls">
+        <button class="rp-toggle" id="rp-detail-toggle" aria-pressed="false">Lesson detail</button>
+        <button class="rp-toggle" id="rp-rentals-toggle" aria-pressed="true"><span class="rp-rental-key"></span>Rental hours</button>
+        <div class="rp-zoom" role="group" aria-label="Zoom">
+          <button class="rp-zoom-btn" id="rp-zoom-out" title="Zoom out">&minus;</button>
+          <button class="rp-zoom-level" id="rp-zoom-reset" title="Back to 100%">100%</button>
+          <button class="rp-zoom-btn" id="rp-zoom-in" title="Zoom in">+</button>
+          <button class="rp-zoom-fit" id="rp-zoom-fit" title="Fit every room across the window">Fit</button>
+        </div>
+      </div>
+      <div class="rs-print-group rp-print-only">
         <select class="rs-day-select" id="rp-print-tabloid-day"></select>
         <button class="rs-btn" id="rp-print-tabloid-btn">Print 17×11 (Fixed Rooms)</button>
       </div>
-      <div class="rs-print-group">
+      <div class="rs-print-group rp-print-only">
         <select class="rs-day-select" id="rp-print-letter-day"></select>
         <button class="rs-btn" id="rp-print-letter-btn">Print 11×8.5 (Rooms in Use)</button>
       </div>
@@ -739,7 +767,7 @@ body {
     <div id="rp-plan-bar"></div>
     <div id="rp-grid-wrap">
       <div id="rp-grid"></div>
-      <div id="rp-empty">No events for Richmond this day.</div>
+      <div id="rp-empty">Nothing booked for this branch and day.</div>
     </div>
   </div>
 
@@ -941,15 +969,19 @@ const state = {
     selected: new Set(), // keys into current filtered rows
   },
 
-  rs: {
-    sites: [],
-    activeSite: '',
-    activeDay: '',
-  },
-
+  // Room View (one tab since Room Detail and Room Plan merged). Richmond
+  // shows the room plan's teacher blocks unless detail is on; other branches
+  // have no plan, so they always show each lesson. rentals and zoom are
+  // screen choices kept across refreshes (see saveRPPrefs); rentals also
+  // decides whether the prints carry them.
   rp: {
+    sites: [],
+    site: '',
     days: [],
     activeDay: '',
+    detail: false,
+    rentals: true,
+    zoom: 1,
   },
 
   dd: {
@@ -1078,8 +1110,8 @@ function roomDisplayName(room) {
 }
 
 // Drops the trailing "-- RDB" branch marker every Richmond room label
-// carries (it exists only to disambiguate from Mission rooms). Room
-// Detail/Room Plan show both branches side by side and keep the marker;
+// carries (it exists only to disambiguate from Mission rooms). Room View
+// and Room Plan's prints keep the marker;
 // Room Signs and Daily Digest are Richmond-only, where it's just noise.
 function roomDisplayNameShort(room) {
   return roomDisplayName(room).replace(/\s*--\s*RDB\s*$/i, '').trim();
@@ -1792,9 +1824,13 @@ const PRINT_MIN_ROOM_W = { tabloid: 60, letter: 40 };
 
 // rentals (rentalBlocksForDay) is Richmond's practice rental hours that day,
 // drawn under the lessons; [] for every other site.
-function rsBuildGrid(evts, rooms, rentals = []) {
+// zoom scales column width and row height; text grows with it only when
+// zooming in (rvTextScale), so the size thresholds for each extra line of
+// text scale by that too.
+function rsBuildGrid(evts, rooms, rentals = [], zoom = 1) {
   if (!evts.length && !rooms.length) return '';
-  const ROOM_W = 140;
+  const ROOM_W = 140 * zoom;
+  const T = rvTextScale(zoom);
 
   let lo = Infinity, hi = -Infinity;
   evts.forEach(e => {
@@ -1810,7 +1846,7 @@ function rsBuildGrid(evts, rooms, rentals = []) {
   lo = Math.floor(lo / 30) * 30;
   hi = Math.ceil(hi / 30) * 30;
   const totalSlots = (hi - lo) / 15;
-  const PX = 28;
+  const PX = 28 * zoom;
 
   let html = '<div class="rs-room-header"><div class="rs-corner"></div>';
   rooms.forEach(r => {
@@ -1834,20 +1870,20 @@ function rsBuildGrid(evts, rooms, rentals = []) {
       const cls = mins % 60 === 0 ? ' on-hour' : (mins % 30 === 0 ? ' half-hour' : '');
       html += `<div class="rs-slot-row${cls}" style="height:${PX}px"></div>`;
     }
-    html += rentalBlocksHtml(rentals, room, lo, PX, 'rs', false);
+    html += rentalBlocksHtml(rentals, room, lo, PX, 'rs', false, T);
     evts.filter(e => e.facility_raw === room.raw_facility_label).forEach(ev => {
       const evIdx = evts.indexOf(ev);
       const startM = timeToMins(ev.from_time), endM = timeToMins(ev.to_time);
       const top = (startM - lo) / 15 * PX;
-      const height = Math.max((endM - startM) / 15 * PX - 2, 16);
+      const height = Math.max((endM - startM) / 15 * PX - 2, 16 * T);
       const isClass = ev.type === 'CLASS';
       const col = isClass ? RS_COLOR_GROUP : RS_COLOR_PRIVATE;
       const hasConflict = conflicts.has(evIdx);
 
       let inner = `<span class="rs-event-item">${escHtml(ev.item)}</span>`;
-      if (height >= 36) inner += `<span class="rs-event-info">${escHtml(ev.instructor_name)}</span>`;
-      if (height >= 52) inner += `<span class="rs-event-info">${fmtTime(ev.from_time)}–${fmtTime(ev.to_time)}</span>`;
-      if (height >= 68 && ev.student) inner += `<span class="rs-event-info">${escHtml(ev.student)}</span>`;
+      if (height >= 36 * T) inner += `<span class="rs-event-info">${escHtml(ev.instructor_name)}</span>`;
+      if (height >= 52 * T) inner += `<span class="rs-event-info">${fmtTime(ev.from_time)}–${fmtTime(ev.to_time)}</span>`;
+      if (height >= 68 * T && ev.student) inner += `<span class="rs-event-info">${escHtml(ev.student)}</span>`;
 
       const dataAttrs = [
         `data-item="${escHtml(ev.item)}"`, `data-instructor="${escHtml(ev.instructor_name)}"`,
@@ -2156,8 +2192,8 @@ function rpIsOffSiteRoom(name) {
 // the shape it's kept in: one row per room ("A (Recital Hall)", "B", ...),
 // one column per weekday, each cell a range ("11:00 AM - 5:00 PM"), several
 // separated by ";", or blank / "Block entire day" for no rental that day.
-// Room Detail and Room Plan draw it as hatched green blocks under the
-// lessons. A quarter missing from this list just shows no rental hours.
+// Room View draws it as hatched green blocks under the lessons (and the
+// prints carry it) while its Rental hours toggle is on. A quarter missing from this list just shows no rental hours.
 const RENTAL_HOURS_FILES = {
   'Winter 2027': 'data/rdb-rental-hours-winter-2027.csv',
 };
@@ -2243,12 +2279,13 @@ function rentalsInRooms(rentals, rooms) {
   return rentals.filter(r => r.roomObj && labels.has(r.roomObj.raw_facility_label));
 }
 
-// One room's rental blocks, for Room Detail ('rs', reusing .rs-event and its
-// tooltip) or Room Plan ('rp', reusing .rp-block and its tooltip).
-function rentalBlocksHtml(rentals, room, lo, PX, kind, printMode) {
+// One room's rental blocks, for Room View's lesson detail ('rs', reusing
+// .rs-event and its tooltip) or its plan and the prints ('rp', reusing
+// .rp-block and its tooltip). T is the grid's text scale (rvTextScale).
+function rentalBlocksHtml(rentals, room, lo, PX, kind, printMode, T = 1) {
   return rentalsInRooms(rentals, [room]).map(r => {
     const top = (r.start - lo) / 15 * PX;
-    const height = Math.max((r.end - r.start) / 15 * PX - 2, 16);
+    const height = Math.max((r.end - r.start) / 15 * PX - 2, 16 * T);
     const from = fmtTime(minsToTime24(r.start)), to = fmtTime(minsToTime24(r.end));
     if (kind === 'rs') {
       const attrs = [
@@ -2257,7 +2294,7 @@ function rentalBlocksHtml(rentals, room, lo, PX, kind, printMode) {
         'data-type="RENTAL"', 'data-conflict="false"',
       ].join(' ');
       let inner = '<span class="rs-event-item">Practice rental</span>';
-      if (height >= 36) inner += `<span class="rs-event-info">${from}–${to}</span>`;
+      if (height >= 36 * T) inner += `<span class="rs-event-info">${from}–${to}</span>`;
       return `<div class="rs-event rs-rental" ${attrs} style="top:${top}px;height:${height}px">${inner}</div>`;
     }
     const attrs = printMode ? '' : [
@@ -2265,7 +2302,7 @@ function rentalBlocksHtml(rentals, room, lo, PX, kind, printMode) {
       `data-from="${escHtml(from)}"`, `data-to="${escHtml(to)}"`, 'data-note="Open for students to book practice time"',
     ].join(' ');
     let inner = '<span class="rp-block-name">Practice rental</span>';
-    if (height >= 36) inner += `<span class="rp-block-span">${from}–${to}</span>`;
+    if (height >= 36 * T) inner += `<span class="rp-block-span">${from}–${to}</span>`;
     return `<div class="rp-block rp-rental" ${attrs} style="top:${top}px;height:${height}px">${inner}</div>`;
   }).join('');
 }
@@ -2316,6 +2353,8 @@ function rentalPlanBarHtml(day) {
 // from, then this day's issues. Screen-only; prints never show it.
 function renderRPPlanBar() {
   const bar = document.getElementById('rp-plan-bar');
+  if (!rvIsRichmond()) { bar.innerHTML = ''; return; }
+  if (!rvShowsPlan()) { bar.innerHTML = state.rp.rentals ? rentalPlanBarHtml(state.rp.activeDay) : ''; return; }
   const a = state.data.assignments;
   const plan = rpPlanForScope();
   const fileLine = `<code>${escHtml(RP_ASSIGNMENTS_URL)}</code>`;
@@ -2341,7 +2380,7 @@ function renderRPPlanBar() {
     html += `<div class="rp-plan-head">${a.problems.length} row${a.problems.length === 1 ? '' : 's'} of the file skipped:</div>`
       + `<ul class="rp-plan-issues">${a.problems.map(p => `<li>Row ${p.line}: ${escHtml(p.text)}</li>`).join('')}</ul>`;
   }
-  html += rentalPlanBarHtml(state.rp.activeDay);
+  if (state.rp.rentals) html += rentalPlanBarHtml(state.rp.activeDay);
   bar.innerHTML = html;
 }
 
@@ -2356,11 +2395,14 @@ function renderRPPlanBar() {
 // are screen-only, since the printed chart is for the wall, not for checking.
 // rentals (rentalBlocksForDay) are drawn under the teacher blocks, in print too:
 // the wall chart is also where the desk looks for a free practice room.
-function rpBuildGrid(evts, rooms, printMode, dayPlan, rentals = []) {
+// zoom (screen only; prints fit the page instead) works as in rsBuildGrid.
+function rpBuildGrid(evts, rooms, printMode, dayPlan, rentals = [], zoom = 1) {
   if (!evts.length && !rooms.length) return '';
+  if (printMode) zoom = 1;
+  const T = rvTextScale(zoom);
   const ROOM_W = printMode
     ? Math.max(PRINT_MIN_ROOM_W[printMode], Math.min(PRINT_MAX_ROOM_W[printMode], PRINT_TARGET_WIDTH[printMode] / Math.max(rooms.length, 1)))
-    : 140;
+    : 140 * zoom;
 
   let lo = Infinity, hi = -Infinity;
   evts.forEach(e => {
@@ -2384,7 +2426,7 @@ function rpBuildGrid(evts, rooms, printMode, dayPlan, rentals = []) {
 
   const PX = printMode
     ? Math.max(PRINT_MIN_PX[printMode], Math.min(PRINT_MAX_PX[printMode], PRINT_TARGET_HEIGHT[printMode] / totalSlots))
-    : 28;
+    : 28 * zoom;
 
   let html = '<div class="rs-room-header"><div class="rs-corner"></div>';
   rooms.forEach(r => {
@@ -2409,14 +2451,14 @@ function rpBuildGrid(evts, rooms, printMode, dayPlan, rentals = []) {
     // The plan only covers the physical rooms; an extra column (a teacher's
     // home or virtual studio, on screen only) draws as before, unflagged.
     const roomPlan = room.room_type === 'physical' ? dayPlan : null;
-    html += rentalBlocksHtml(rentals, room, lo, PX, 'rp', printMode);
+    html += rentalBlocksHtml(rentals, room, lo, PX, 'rp', printMode, T);
     rpTeacherBlocksForRoom(evts, room, roomPlan).forEach(block => {
       const top = (block.start - lo) / 15 * PX;
-      const height = Math.max((block.end - block.start) / 15 * PX - 2, 16);
+      const height = Math.max((block.end - block.start) / 15 * PX - 2, 16 * T);
       const light = block.isClass ? RP_COLOR_GROUP_LIGHT : RP_COLOR_PRIVATE_LIGHT;
 
       let inner = `<span class="rp-block-name">${escHtml(block.name)}</span>`;
-      if (height >= 36) inner += `<span class="rp-block-span">${fmtTime(minsToTime24(block.start))}–${fmtTime(minsToTime24(block.end))}</span>`;
+      if (height >= 36 * T) inner += `<span class="rp-block-span">${fmtTime(minsToTime24(block.start))}–${fmtTime(minsToTime24(block.end))}</span>`;
 
       block.bookings.forEach(b => {
         const segStart = timeToMins(b.from_time), segEnd = timeToMins(b.to_time);
@@ -2452,36 +2494,10 @@ function rpBuildGrid(evts, rooms, printMode, dayPlan, rentals = []) {
 
 function renderSiteTabs() {
   const bar = document.getElementById('rs-site-tabs');
-  bar.innerHTML = state.rs.sites.map(site => {
+  bar.innerHTML = state.rp.sites.map(site => {
     const count = state.data.events.filter(e => siteToBranch(e.site) === site).length;
-    return `<button class="rs-site-tab${site === state.rs.activeSite ? ' active' : ''}" data-site="${escHtml(site)}">${escHtml(site)} <span class="rs-tab-count">${count}</span></button>`;
+    return `<button class="rs-site-tab${site === state.rp.site ? ' active' : ''}" data-site="${escHtml(site)}">${escHtml(site)} <span class="rs-tab-count">${count}</span></button>`;
   }).join('');
-}
-
-function renderDayTabs() {
-  const bar = document.getElementById('rs-day-tabs');
-  const days = RS_DAYS_ORDER.filter(d => state.data.events.some(e => siteToBranch(e.site) === state.rs.activeSite && e.day === d)
-    || (state.rs.activeSite === 'Richmond' && rentalBlocksForDay(d).some(r => r.roomObj)));
-  bar.innerHTML = days.map(d => {
-    const date = rsDateForSiteDay(state.rs.activeSite, d);
-    const dateLabel = date ? ` <span class="rs-day-tab-date">${escHtml(fmtDateShort(date))}</span>` : '';
-    return `<button class="rs-day-tab${d === state.rs.activeDay ? ' active' : ''}" data-day="${d}">${RS_DAYS_FULL[d].slice(0, 3)}${dateLabel}</button>`;
-  }).join('');
-}
-
-function renderRSGrid() {
-  const grid = document.getElementById('rs-grid');
-  const empty = document.getElementById('rs-empty');
-  const evts = rsForSiteDay(state.rs.activeSite, state.rs.activeDay);
-  const rooms = state.rs.activeSite === 'Richmond' ? richmondColumns(evts) : roomsForEvents(evts, state.rs.activeSite);
-  if (!evts.length && !rooms.length) {
-    grid.innerHTML = '';
-    empty.classList.add('visible');
-    return;
-  }
-  empty.classList.remove('visible');
-  const rentals = state.rs.activeSite === 'Richmond' ? rentalBlocksForDay(state.rs.activeDay) : [];
-  grid.innerHTML = rsBuildGrid(evts, rooms, rentals);
 }
 
 // Only the rooms actually booked in `evts` — looked up in the registry for
@@ -2513,13 +2529,6 @@ function richmondColumns(evts) {
   return [...pinned, ...extras];
 }
 
-function renderRoomSchedule() {
-  document.getElementById('rs-day-tabs').style.display = '';
-  renderSiteTabs();
-  renderDayTabs();
-  renderRSGrid();
-}
-
 // ── ROOM PLAN ────────────────────────────────────────────────────────────────────
 // Richmond-only "where's the teacher" wall chart: every teacher's bookings in
 // a room collapse into one block (their earliest start to latest end that
@@ -2537,16 +2546,48 @@ function richmondPrintDayOptions() {
   return opts.join('');
 }
 
+// ── ROOM VIEW ──────────────────────────────────────────────────────────────────
+// Room Detail (every lesson, any branch) and Room Plan (Richmond's teacher
+// blocks) used to be two tabs drawing the same rooms. Room View is one tab:
+// Richmond draws the plan, or each lesson with "Lesson detail" on; any other
+// branch has no plan or rental hours, so it always draws each lesson.
+
+function rvIsRichmond() { return state.rp.site === 'Richmond'; }
+function rvShowsPlan() { return rvIsRichmond() && !state.rp.detail; }
+
+// Rental hours on the screen grid, its warnings and the prints, gated on the
+// Rental hours toggle in one place.
+function rvRentalsForDay(day) {
+  return rvIsRichmond() && state.rp.rentals ? rentalBlocksForDay(day) : [];
+}
+function rvRentalIssues(day) {
+  return rvIsRichmond() && state.rp.rentals ? rentalIssues(day) : [];
+}
+
+// Zoom steps for + and -. Fit can land between them.
+const RV_ZOOM_STEPS = [0.5, 0.6, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const RV_ZOOM_MIN = RV_ZOOM_STEPS[0], RV_ZOOM_MAX = RV_ZOOM_STEPS[RV_ZOOM_STEPS.length - 1];
+
+// Text grows with zoom only when zooming in: zooming out is for fitting more
+// rooms on screen, and the grid's 9-10px text can't shrink and stay legible.
+function rvTextScale(zoom) { return Math.max(1, zoom); }
+
+function rvDaysForSite() {
+  if (rvIsRichmond()) return rpDaysWithData();
+  return RS_DAYS_ORDER.filter(d => state.data.events.some(e => siteToBranch(e.site) === state.rp.site && e.day === d));
+}
+
 function renderRPDayTabs() {
   const bar = document.getElementById('rp-day-tabs');
-  const days = rpDaysWithData();
-  const plan = rpPlanForScope();
+  const days = rvDaysForSite();
+  const plan = rvShowsPlan() ? rpPlanForScope() : null;
   bar.innerHTML = days.map(d => {
-    const date = rsDateForSiteDay('Richmond', d);
+    const date = rsDateForSiteDay(state.rp.site, d);
     const dateLabel = date ? ` <span class="rs-day-tab-date">${escHtml(fmtDateShort(date))}</span>` : '';
     // How many room-plan issues each day has, so a clash on a day you're
-    // not looking at still shows.
-    const n = (plan ? rpPlanIssues(d, plan.filter(p => p.day === d)).length : 0) + rentalIssues(d).length;
+    // not looking at still shows. Only with the plan on screen: lesson
+    // detail doesn't draw what the count is about.
+    const n = !rvShowsPlan() ? 0 : (plan ? rpPlanIssues(d, plan.filter(p => p.day === d)).length : 0) + rvRentalIssues(d).length;
     const count = n ? ` <span class="rs-tab-count rp-issue-count" title="${n} to check">${n}</span>` : '';
     return `<button class="rs-day-tab${d === state.rp.activeDay ? ' active' : ''}" data-day="${d}">${RS_DAYS_FULL[d].slice(0, 3)}${dateLabel}${count}</button>`;
   }).join('');
@@ -2555,8 +2596,9 @@ function renderRPDayTabs() {
 function renderRPGrid() {
   const grid = document.getElementById('rp-grid');
   const empty = document.getElementById('rp-empty');
-  const evts = rsForSiteDay('Richmond', state.rp.activeDay);
-  const rooms = richmondColumns(evts);
+  const { site, activeDay: day, zoom } = state.rp;
+  const evts = rsForSiteDay(site, day);
+  const rooms = rvIsRichmond() ? richmondColumns(evts) : roomsForEvents(evts, site);
   renderRPPlanBar();
   if (!evts.length && !rooms.length) {
     grid.innerHTML = '';
@@ -2564,7 +2606,53 @@ function renderRPGrid() {
     return;
   }
   empty.classList.remove('visible');
-  grid.innerHTML = rpBuildGrid(evts, rooms, false, rpPlanForDay(state.rp.activeDay), rentalBlocksForDay(state.rp.activeDay));
+  grid.style.setProperty('--rv-text', rvTextScale(zoom));
+  const rentals = rvRentalsForDay(day);
+  grid.innerHTML = rvShowsPlan()
+    ? rpBuildGrid(evts, rooms, false, rpPlanForDay(day), rentals, zoom)
+    : rsBuildGrid(evts, rooms, rentals, zoom);
+}
+
+// The toggles and zoom readout, and the prints (Richmond's wall charts only).
+function renderRPViewControls() {
+  const rich = rvIsRichmond();
+  const detail = document.getElementById('rp-detail-toggle');
+  detail.setAttribute('aria-pressed', String(!rvShowsPlan()));
+  detail.disabled = !rich;
+  detail.title = rich ? 'Show each lesson instead of each teacher\'s planned time' : 'Only Richmond has a room plan, so every lesson is shown';
+  const rentals = document.getElementById('rp-rentals-toggle');
+  rentals.setAttribute('aria-pressed', String(rich && state.rp.rentals));
+  rentals.disabled = !rich;
+  rentals.title = rich ? 'Show or hide practice rental hours, on screen and in prints' : 'Practice rental hours are Richmond only';
+  document.getElementById('rp-zoom-reset').textContent = `${Math.round(state.rp.zoom * 100)}%`;
+  document.getElementById('rp-zoom-out').disabled = state.rp.zoom <= RV_ZOOM_MIN;
+  document.getElementById('rp-zoom-in').disabled = state.rp.zoom >= RV_ZOOM_MAX;
+  document.querySelectorAll('#rp-action-bar .rp-print-only').forEach(el => { el.style.display = rich ? '' : 'none'; });
+}
+
+function rvSetZoom(z) {
+  state.rp.zoom = Math.round(Math.min(RV_ZOOM_MAX, Math.max(RV_ZOOM_MIN, z)) * 100) / 100;
+  saveRPPrefs();
+  renderRPViewControls();
+  renderRPGrid();
+}
+
+function rvStepZoom(dir) {
+  const z = state.rp.zoom;
+  const next = dir > 0 ? RV_ZOOM_STEPS.find(s => s > z + 0.001) : [...RV_ZOOM_STEPS].reverse().find(s => s < z - 0.001);
+  if (next) rvSetZoom(next);
+}
+
+// The zoom at which every column on screen fits the window's width. Columns
+// are 140px x zoom; the time column is 56px x text scale, which is 1 below
+// 100% and the zoom itself above it.
+function rvFitZoom() {
+  const wrap = document.getElementById('rp-grid-wrap');
+  const n = document.querySelectorAll('#rp-grid .rs-room-col-head').length;
+  if (!n) return;
+  const w = wrap.clientWidth - 2;
+  const below = (w - 56) / (140 * n);
+  rvSetZoom(below <= 1 ? below : w / (56 + 140 * n));
 }
 
 // Keeps the two print day-pickers current with Richmond's loaded dates,
@@ -2579,7 +2667,9 @@ function renderRPPrintControls() {
 }
 
 function renderRoomPlan() {
+  renderSiteTabs();
   renderRPDayTabs();
+  renderRPViewControls();
   renderRPGrid();
   renderRPPrintControls();
 }
@@ -2616,7 +2706,7 @@ function rpPrintTabloid(dayFilter) {
   days.forEach(day => {
     const allEvts = rsForSiteDay('Richmond', day);
     const dayPlan = rpPlanForDay(day);
-    const rentals = rentalBlocksForDay(day);
+    const rentals = state.rp.rentals ? rentalBlocksForDay(day) : [];
     if (dayFilter === 'all' && !allEvts.length && !(dayPlan || []).some(p => p.roomObj) && !rentals.some(r => r.roomObj)) return;
     const evts = allEvts.filter(e => roomLabels.has(e.facility_raw));
     pages.push({ day, date: rsDateForSiteDay('Richmond', day), html: rpBuildGrid(evts, rooms, 'tabloid', dayPlan, rentals) });
@@ -2643,7 +2733,7 @@ function rpPrintLetter(dayFilter) {
     const dayPlan = rpPlanForDay(day);
     const usedLabels = new Set(evts.map(e => e.facility_raw));
     (dayPlan || []).forEach(p => { if (p.roomObj) usedLabels.add(p.roomObj.raw_facility_label); });
-    const rentals = rentalBlocksForDay(day);
+    const rentals = state.rp.rentals ? rentalBlocksForDay(day) : [];
     rentals.forEach(r => { if (r.roomObj) usedLabels.add(r.roomObj.raw_facility_label); });
     if (!usedLabels.size) return;
     const rooms = allRooms.filter(r => usedLabels.has(r.raw_facility_label));
@@ -2656,20 +2746,29 @@ function rpPrintLetter(dayFilter) {
 const RP_PREFS_STORAGE_KEY = 'sfcmc_lastRoomPlan';
 
 function saveRPPrefs() {
-  try { localStorage.setItem(RP_PREFS_STORAGE_KEY, JSON.stringify({ day: state.rp.activeDay })); } catch {}
+  const { site, activeDay: day, detail, rentals, zoom } = state.rp;
+  try { localStorage.setItem(RP_PREFS_STORAGE_KEY, JSON.stringify({ site, day, detail, rentals, zoom })); } catch {}
 }
 
 function loadRPPrefs() {
   try { return JSON.parse(localStorage.getItem(RP_PREFS_STORAGE_KEY) || 'null'); } catch { return null; }
 }
 
-// Restores the last-viewed day on refresh — falling back to the first day
-// with data whenever the saved day no longer applies (e.g. a new upload).
+// Restores the last-viewed branch, day, toggles and zoom on refresh, falling
+// back to Richmond and its first day with data whenever the saved one no
+// longer applies (e.g. a new upload). Richmond is always offered: under Next
+// it can have a room plan before ASAP has a single booking.
 function initRoomPlanState() {
-  const days = rpDaysWithData();
+  const sites = sortSitesRichmondFirst([...new Set(['Richmond', ...state.data.events.map(e => siteToBranch(e.site))])]);
+  state.rp.sites = sites;
+  const saved = loadRPPrefs() || {};
+  state.rp.site = sites.includes(saved.site) ? saved.site : 'Richmond';
+  if (typeof saved.detail === 'boolean') state.rp.detail = saved.detail;
+  if (typeof saved.rentals === 'boolean') state.rp.rentals = saved.rentals;
+  if (typeof saved.zoom === 'number' && isFinite(saved.zoom)) state.rp.zoom = Math.min(RV_ZOOM_MAX, Math.max(RV_ZOOM_MIN, saved.zoom));
+  const days = rvDaysForSite();
   state.rp.days = days;
-  const saved = loadRPPrefs();
-  state.rp.activeDay = (saved && days.includes(saved.day)) ? saved.day : (days[0] || '');
+  state.rp.activeDay = days.includes(saved.day) ? saved.day : (days[0] || '');
 }
 
 // ── DAILY DIGEST ─────────────────────────────────────────────────────────────────
@@ -3364,7 +3463,6 @@ async function handleUpload(card) {
     toast(`${REPORT_LABELS[type]} updated.`);
 
     if (state.appMode === 'lessonFinder') renderLessonFinder();
-    if (state.appMode === 'roomDetail') initRoomScheduleState();
     if (state.appMode === 'roomPlan') { initRoomPlanState(); renderRoomPlan(); }
     if (state.appMode === 'dailyDigest') { initDigestState(); renderDigest(); }
     if (state.appMode === 'roomSigns') { initRoomSignsState(); renderRoomSigns(); }
@@ -3431,28 +3529,6 @@ function sortSitesRichmondFirst(sites) {
   return [...sites].sort((a, b) => (a === 'Richmond' ? -1 : b === 'Richmond' ? 1 : a.localeCompare(b)));
 }
 
-const RS_PREFS_STORAGE_KEY = 'sfcmc_lastRoomSchedule';
-
-function saveRSPrefs() {
-  try { localStorage.setItem(RS_PREFS_STORAGE_KEY, JSON.stringify({ site: state.rs.activeSite, day: state.rs.activeDay })); } catch {}
-}
-
-function loadRSPrefs() {
-  try { return JSON.parse(localStorage.getItem(RS_PREFS_STORAGE_KEY) || 'null'); } catch { return null; }
-}
-
-// Restores the last-viewed site/day on refresh — falling back to the usual
-// default (Richmond, first day with data) whenever the saved site/day no
-// longer applies to the currently-loaded data (e.g. a new upload dropped it).
-function initRoomScheduleState() {
-  const sites = sortSitesRichmondFirst([...new Set(state.data.events.map(e => siteToBranch(e.site)))]);
-  state.rs.sites = sites;
-  const saved = loadRSPrefs();
-  state.rs.activeSite = (saved && sites.includes(saved.site)) ? saved.site : (sites.includes('Richmond') ? 'Richmond' : (sites[0] || ''));
-  const days = RS_DAYS_ORDER.filter(d => state.data.events.some(e => siteToBranch(e.site) === state.rs.activeSite && e.day === d));
-  state.rs.activeDay = (saved && saved.site === state.rs.activeSite && days.includes(saved.day)) ? saved.day : (days[0] || '');
-}
-
 const APP_MODE_STORAGE_KEY = 'sfcmc_lastAppMode';
 
 function setAppMode(mode) {
@@ -3462,7 +3538,6 @@ function setAppMode(mode) {
   document.querySelectorAll('.view-btn').forEach(b => b.classList.toggle('active', b.dataset.view === mode));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   if (mode === 'lessonFinder') { document.getElementById('lf-view').classList.add('active'); renderLessonFinder(); }
-  if (mode === 'roomDetail') { document.getElementById('rs-view').classList.add('active'); initRoomScheduleState(); renderRoomSchedule(); }
   if (mode === 'roomPlan') { document.getElementById('rp-view').classList.add('active'); initRoomPlanState(); renderRoomPlan(); }
   if (mode === 'dailyDigest') { document.getElementById('dd-view').classList.add('active'); initDigestState(); renderDigest(); }
   if (mode === 'roomSigns') { document.getElementById('rm-view').classList.add('active'); initRoomSignsState(); renderRoomSigns(); }
@@ -3473,12 +3548,17 @@ function setAppMode(mode) {
 // Picks up where the user left off after a refresh — falls back to Lesson
 // Finder if nothing was saved, the saved view no longer exists, or it's an
 // admin-only view and this user isn't an admin.
-const APP_MODES = new Set(['lessonFinder', 'roomDetail', 'roomPlan', 'dailyDigest', 'roomSigns', 'upload', 'admin']);
+const APP_MODES = new Set(['lessonFinder', 'roomPlan', 'dailyDigest', 'roomSigns', 'upload', 'admin']);
 const ADMIN_ONLY_MODES = new Set(['upload', 'admin']);
 
 function lastAppMode() {
   let saved = null;
   try { saved = localStorage.getItem(APP_MODE_STORAGE_KEY); } catch {}
+  // Room Detail is now Room View's lesson detail.
+  if (saved === 'roomDetail') {
+    saved = 'roomPlan';
+    try { localStorage.setItem(RP_PREFS_STORAGE_KEY, JSON.stringify({ ...(loadRPPrefs() || {}), detail: true })); } catch {}
+  }
   if (saved && APP_MODES.has(saved) && (!ADMIN_ONLY_MODES.has(saved) || state.profile.role === 'admin')) {
     return saved;
   }
@@ -3673,21 +3753,28 @@ document.getElementById('lf-sidebar').addEventListener('click', (e) => {
 document.getElementById('rs-site-tabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.rs-site-tab');
   if (!btn) return;
-  state.rs.activeSite = btn.dataset.site;
-  const days = RS_DAYS_ORDER.filter(d => state.data.events.some(ev => siteToBranch(ev.site) === state.rs.activeSite && ev.day === d));
-  state.rs.activeDay = days[0] || '';
-  saveRSPrefs();
-  renderRoomSchedule();
+  state.rp.site = btn.dataset.site;
+  const days = rvDaysForSite();
+  state.rp.days = days;
+  if (!days.includes(state.rp.activeDay)) state.rp.activeDay = days[0] || '';
+  saveRPPrefs();
+  renderRoomPlan();
 });
 
-document.getElementById('rs-day-tabs').addEventListener('click', (e) => {
-  const btn = e.target.closest('.rs-day-tab');
-  if (!btn) return;
-  state.rs.activeDay = btn.dataset.day;
-  saveRSPrefs();
-  renderDayTabs();
-  renderRSGrid();
+document.getElementById('rp-detail-toggle').addEventListener('click', () => {
+  state.rp.detail = !state.rp.detail;
+  saveRPPrefs();
+  renderRoomPlan();
 });
+document.getElementById('rp-rentals-toggle').addEventListener('click', () => {
+  state.rp.rentals = !state.rp.rentals;
+  saveRPPrefs();
+  renderRoomPlan();
+});
+document.getElementById('rp-zoom-in').addEventListener('click', () => rvStepZoom(1));
+document.getElementById('rp-zoom-out').addEventListener('click', () => rvStepZoom(-1));
+document.getElementById('rp-zoom-reset').addEventListener('click', () => rvSetZoom(1));
+document.getElementById('rp-zoom-fit').addEventListener('click', rvFitZoom);
 
 document.getElementById('rp-day-tabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.rs-day-tab');
@@ -3735,7 +3822,9 @@ document.getElementById('dd-thead-row').addEventListener('click', (e) => {
   renderDigestBody();
 });
 
-document.getElementById('rs-grid-wrap').addEventListener('mousemove', (e) => {
+// Room View draws either .rs-event lessons (lesson detail, other branches)
+// or .rp-block teacher spans, each with its own tooltip.
+document.getElementById('rp-grid-wrap').addEventListener('mousemove', (e) => {
   const el = e.target.closest('.rs-event[data-item]');
   const tooltip = document.getElementById('rs-tooltip');
   if (!el) { tooltip.style.display = 'none'; return; }
@@ -3751,7 +3840,7 @@ document.getElementById('rs-grid-wrap').addEventListener('mousemove', (e) => {
   tooltip.style.left = (e.clientX + 14) + 'px';
   tooltip.style.top = (e.clientY + 14) + 'px';
 });
-document.getElementById('rs-grid-wrap').addEventListener('mouseleave', () => {
+document.getElementById('rp-grid-wrap').addEventListener('mouseleave', () => {
   document.getElementById('rs-tooltip').style.display = 'none';
 });
 
