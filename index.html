@@ -2122,6 +2122,17 @@ function rpPlanIssues(day, dayPlan) {
       }
     });
   });
+  // A teacher can't be in two places at once, so two of their rows that
+  // overlap mean one has the wrong time or room. The clash check above only
+  // compares different teachers, so Clif Payne's Tuesday Room K row starting
+  // at 4:30, an hour inside his Piano Lab row (2:00-5:30), went unflagged.
+  const where = p => p.roomObj ? roomDisplayNameShort(p.roomObj) : (p.room || 'no room');
+  dayPlan.forEach((p, i) => {
+    dayPlan.slice(i + 1).filter(o => rpNameKey(o.teacher) === rpNameKey(p.teacher) && o.start < p.end && o.end > p.start).forEach(o => {
+      const both = where(p) === where(o) ? `twice in ${where(p)}` : `in both ${where(p)} and ${where(o)}`;
+      issues.push(`${p.teacher} is planned ${both} ${span(Math.max(p.start, o.start), Math.min(p.end, o.end))}`);
+    });
+  });
   dayPlan.filter(p => !p.roomObj && !rpIsOffSiteRoom(p.room)).forEach(p => {
     issues.push(`${p.teacher}: "${p.room || 'no room'}" ${span(p.start, p.end)} doesn't match a Richmond room, so it's not on the grid`);
   });
